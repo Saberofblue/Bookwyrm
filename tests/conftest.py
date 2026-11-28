@@ -22,6 +22,22 @@ def make_pdf(path, pages=6, width=400, height=600, title="Test Tome"):
     return path
 
 
+# What each version of the catalogue added, by a word found only in the lines that added it.
+ADDED_IN = {2: ("collapsed",), 3: ("text_pages", "page_labels"),
+            4: ("contents_entries", "contents_fts", "saved_scopes")}
+
+
+def schema_as_of(version: int) -> str:
+    """The catalogue's tables as an older Bookwyrm made them: today's, without what later
+    versions added."""
+    from importlib import resources
+
+    schema = resources.files("bookwyrm.db").joinpath("schema.sql").read_text("utf-8")
+    later = [word for added, words in ADDED_IN.items() if added > version for word in words]
+    return "\n".join(line for line in schema.splitlines()
+                     if not any(word in line for word in later))
+
+
 @pytest.fixture
 def sample_pdf(tmp_path):
     return make_pdf(tmp_path / "sample.pdf")

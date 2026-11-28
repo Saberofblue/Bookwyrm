@@ -137,6 +137,22 @@ def printed_labels(pymupdf, pdf_path: str) -> list[str] | None:
         doc.close()
 
 
+def tome_facts(pymupdf, pdf_path: str) -> dict:
+    """What is read from a tome besides its text: the numbers printed on its pages, and
+    its contents as [(level, title, 0-based page), ...] in the order it lists them."""
+    from bookwyrm.pdf.editing import page_labels  # needs PyMuPDF, loaded by now
+
+    doc = pymupdf.open(pdf_path)
+    try:
+        if doc.needs_pass:
+            return {"labels": None, "contents": []}
+        contents = [(level, title, page - 1) for level, title, page in doc.get_toc(simple=True)
+                    if 1 <= page <= doc.page_count and str(title).strip()]
+        return {"labels": page_labels(doc), "contents": contents}
+    finally:
+        doc.close()
+
+
 def serve(conn) -> None:
     import pymupdf
 
@@ -148,11 +164,11 @@ def serve(conn) -> None:
     cancelled: set[int] = set()
     running = None  # (job, generator, path) of the index in progress
 
-    def labels_of(path: str):
+    def facts_of(path: str):
         try:
-            return printed_labels(pymupdf, path)
+            return tome_facts(pymupdf, path)
         except Exception:
-            return None  # the text was read; the page numbers are a nicety
+            return None  # the text was read; these are looked for again at the next start
 
     def pump(block: bool) -> bool:
         """Read waiting requests. Returns False when asked to close."""
@@ -185,8 +201,8 @@ def serve(conn) -> None:
                 elif op == "ingest":
                     ingest(pymupdf, msg[2], msg[3], msg[4])
                     conn.send(("ingested", job))
-                elif op == "labels":
-                    conn.send(("labels", job, printed_labels(pymupdf, msg[2])))
+                elif op == "facts":
+                    conn.send(("facts", job, tome_facts(pymupdf, msg[2])))
             except Exception as exc:
                 conn.send(("job_failed", job, f"{type(exc).__name__}: {exc}"))
             continue
@@ -208,10 +224,10 @@ def serve(conn) -> None:
                 if not batch or batch[-1][0] >= count - 1:
                     batches.close()
                     running = None
-                    conn.send(("indexed", job, count, labels_of(path)))
+                    conn.send(("indexed", job, count, facts_of(path)))
             except StopIteration:
                 running = None
-                conn.send(("indexed", job, 0, labels_of(path)))
+                conn.send(("indexed", job, 0, facts_of(path)))
             except Exception as exc:
                 running = None
                 conn.send(("job_failed", job, f"{type(exc).__name__}: {exc}"))

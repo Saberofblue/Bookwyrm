@@ -293,6 +293,19 @@ QTreeView#scopeTree::indicator:indeterminate {
     image: url("@assets/icons/tick-part.svg");
 }
 
+/* ---- Quick Lookup ---- */
+QFrame#quickLookup {
+    background: @stone_800;
+    border: 1px solid @frost_700;
+}
+QListWidget#lookupResults {
+    background: @stone_900;
+}
+QListWidget#lookupResults::item {
+    padding: 2px 6px;
+    border-bottom: 1px solid @stone_700;
+}
+
 /* ---- the tabletop pack: dice tray ---- */
 QToolButton#diceButton {
     background: @frost_700;

@@ -70,6 +70,7 @@ class MainWindow(QMainWindow):
         self.library = library
         self._released = False  # True once the library has been let go of (closing or moving)
         self._updater = None  # made when the user first checks for updates
+        self._lookup = None  # the Quick Lookup box, made when first asked for
         self.settings = QSettings()
         self.importer = Importer(library, self)
         self.sessions = SessionPool(self)
@@ -236,6 +237,7 @@ class MainWindow(QMainWindow):
                   self.open_alongside)
 
         go = self.menuBar().addMenu("&Go")
+        self._add(go, "&Quick Lookup…", QKeySequence("Ctrl+K"), self.quick_lookup)
         self._add(go, "&Library", QKeySequence("Ctrl+L"), self.show_library)
         self._add(go, "&Back", QKeySequence.StandardKey.Back, self._view("go_back"))
         self._add(go, "&Forward", QKeySequence.StandardKey.Forward, self._view("go_forward"))
@@ -307,6 +309,33 @@ class MainWindow(QMainWindow):
         dialog.tabletopChanged.connect(self._apply_tabletop)
         dialog.namesChanged.connect(self._apply_names)
         dialog.exec()
+
+    # -- Quick Lookup -----------------------------------------------------------------------
+
+    def quick_lookup(self) -> None:
+        """Open the box that finds a heading or a page from anywhere (Ctrl+K)."""
+        from bookwyrm.ui.extras.quick_lookup import QuickLookup
+
+        if self._released:
+            return
+        if self._lookup is None:
+            self._lookup = QuickLookup(self.library, self)
+            self._lookup.openRequested.connect(self.open_book_at)
+            self._lookup.pinRequested.connect(self._pin_from_lookup)
+        self._lookup.open_over(self)
+
+    def _pin_from_lookup(self, book_id: int, page: int, name: str, table_id: int) -> None:
+        """Pin a looked-up page. With no Study Table to pin to yet, one is made."""
+        from bookwyrm.ui.extras.quick_lookup import NEW_TABLE
+
+        table = self.library.table(table_id) if table_id else None
+        if table is None:
+            table = next((t for t in self.library.tables() if t.name == NEW_TABLE), None) \
+                or self.library.add_table(NEW_TABLE)
+            prefs.put("lookup/table", table.id)
+        # The catalogue's pin helper draws the page's picture and announces the pin.
+        if not self.library_page.catalogue.pinner.pin(table.id, book_id, page, label=name):
+            self.notice("That page could not be pinned.")
 
     # -- updating Bookwyrm itself ---------------------------------------------------------
 

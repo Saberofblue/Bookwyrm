@@ -73,17 +73,19 @@ class PagePinner(QObject):
         self._settle = QTimer(self, singleShot=True, interval=0)
         self._settle.timeout.connect(self._release_finished)
 
-    def pin(self, table_id: int, book_id: int, page: int, fallback_label: str = "") -> bool:
-        """Pin a page to a Study Table once its picture is drawn. The pin is named after
-        the section of the tome the page falls in, or `fallback_label` if it has none.
-        Returns False if the tome or the table is not there to pin."""
+    def pin(self, table_id: int, book_id: int, page: int, fallback_label: str = "",
+            label: str = "") -> bool:
+        """Pin a page to a Study Table once its picture is drawn. The pin is named
+        `label` if that is given; otherwise after the section of the tome the page falls
+        in, or `fallback_label` if it has none. Returns False if the tome or the table
+        is not there to pin."""
         book = self.library.book(book_id)
         if book is None or not book.ready or self.library.table(table_id) is None:
             return False
         session = DocumentSession(str(self.library.book_file(book)), self)
         patience = QTimer(session, singleShot=True, interval=PIN_PATIENCE)
         job = {"session": session, "patience": patience, "table": table_id, "book": book_id,
-               "page": page, "label": fallback_label, "done": False}
+               "page": page, "label": fallback_label, "named": label, "done": False}
         self._jobs.append(job)
         # Methods, not closures over `self`: a closure held by a session would be what
         # keeps this pinner alive, and dropping it as the session is deleted would delete
@@ -123,7 +125,8 @@ class PagePinner(QObject):
         job["done"] = True
         job["patience"].stop()
         session = job["session"]
-        label = section_title((session.info or {}).get("toc"), job["page"]) or job["label"]
+        label = (job["named"] or section_title((session.info or {}).get("toc"), job["page"])
+                 or job["label"])
         picture = thumbnail_bytes(image) if image is not None and not image.isNull() else None
         library = self.library
         if library.table(job["table"]) is not None and library.book(job["book"]) is not None:

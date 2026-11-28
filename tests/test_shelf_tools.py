@@ -11,7 +11,7 @@ from bookwyrm.ui import prefs, system
 from bookwyrm.ui.library.arrange import arrange, count, sort_books
 from bookwyrm.ui.library.bookcase_view import COVER_H, Group, Section
 from bookwyrm.ui.library.library_page import LibraryPage
-from conftest import make_pdf
+from conftest import make_pdf, schema_as_of
 
 BLANK = Book(id=0, title="", author="", filename="x.pdf", sha256="", page_count=1, file_size=1,
              added_at="2026-01-01T00:00:00+00:00", last_opened_at=None, last_page=0,
@@ -307,17 +307,12 @@ def test_tomes_can_be_dropped_on_a_minimized_shelf(qtbot, library, page):
 
 def test_an_older_catalogue_is_upgraded_in_place(tmp_path):
     import sqlite3
-    from importlib import resources
 
     from bookwyrm.db import database
     root = tmp_path / "old"
     (root / "books").mkdir(parents=True)
-    schema = resources.files("bookwyrm.db").joinpath("schema.sql").read_text("utf-8")
-    later = ("collapsed", "text_pages", "page_labels")  # what versions 2 and 3 added
-    version_one = "\n".join(line for line in schema.splitlines()
-                            if not any(word in line for word in later))
     con = sqlite3.connect(root / "bookwyrm.db")
-    con.executescript(version_one)
+    con.executescript(schema_as_of(1))
     con.execute("INSERT INTO places (kind, name) VALUES ('bookcase', 'From before')")
     con.execute("PRAGMA user_version = 1")
     con.commit()

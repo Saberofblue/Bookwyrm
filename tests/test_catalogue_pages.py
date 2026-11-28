@@ -2,7 +2,6 @@
 numbers printed on pages, and pinning a result to a Study Table."""
 
 import sqlite3
-from importlib import resources
 
 import pymupdf
 import pytest
@@ -21,7 +20,7 @@ from bookwyrm.ui.library.dialogs import searchable_text
 from bookwyrm.ui.library.library_page import LibraryPage
 from bookwyrm.ui.library.tome_list import TomeList
 from bookwyrm.ui.theme import painters
-from conftest import make_pdf
+from conftest import make_pdf, schema_as_of
 
 PROSE = "The silver dragon guards its hoard beneath the mountain."
 
@@ -92,11 +91,8 @@ def test_pages_with_text_are_counted_as_a_tome_is_read(library):
 def version_two_catalogue(root):
     """A catalogue as Bookwyrm 0.2 left it, with two tomes read and one not yet."""
     (root / "books").mkdir(parents=True)
-    schema = resources.files("bookwyrm.db").joinpath("schema.sql").read_text("utf-8")
-    version_two = "\n".join(line for line in schema.splitlines()
-                            if "text_pages" not in line and "page_labels" not in line)
     con = sqlite3.connect(root / "bookwyrm.db")
-    con.executescript(version_two)
+    con.executescript(schema_as_of(2))
     for number, (title, indexed) in enumerate(
             [("Texty", 1), ("Scanned", 1), ("Unread", 0)], start=1):
         con.execute(
@@ -115,7 +111,7 @@ def test_a_version_two_catalogue_is_upgraded_and_its_text_pages_counted(tmp_path
     root = tmp_path / "old"
     version_two_catalogue(root)
     library = Library(root)  # opening it upgrades it
-    assert library.db.execute("PRAGMA user_version").fetchone()[0] == 3
+    assert library.db.execute("PRAGMA user_version").fetchone()[0] == database.SCHEMA_VERSION
     books = {book.title: book for book in library.all_books()}
     assert books["Texty"].text_pages == 2 and not books["Texty"].unsearchable
     assert books["Scanned"].text_pages == 0 and books["Scanned"].unsearchable

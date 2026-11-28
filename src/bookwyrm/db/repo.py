@@ -53,6 +53,7 @@ class Book:
     indexed: bool
     edited: bool
     text_pages: int | None = None  # pages found to hold text; None until the tome is read
+    contents_entries: int | None = None  # headings read from its contents; None = not read yet
 
     @property
     def unsearchable(self) -> bool:
@@ -98,6 +99,28 @@ class Excerpt:
 
 
 @dataclass(frozen=True)
+class Heading:
+    """An entry from a tome's contents."""
+
+    book_id: int
+    title: str
+    page: int  # 0-based
+    level: int  # 1 = a chapter; larger = deeper
+    parent: str  # the heading it stands under, or ""
+
+
+@dataclass(frozen=True)
+class SavedScope:
+    """A choice of where to search, kept under a name ("My 5e core books")."""
+
+    id: int
+    name: str
+    places: tuple[int, ...]  # bookcases, shelves and sets, with all they hold
+    books: tuple[int, ...]  # tomes chosen by themselves
+    cart: bool  # tomes standing on no shelf
+
+
+@dataclass(frozen=True)
 class Hit:
     book_id: int
     page: int  # 0-based
@@ -123,6 +146,16 @@ def _rect(row):
     return (row["x0"], row["y0"], row["x1"], row["y1"])
 
 
+def _saved_scope(row) -> SavedScope:
+    def numbers(text) -> tuple[int, ...]:
+        try:
+            return tuple(int(value) for value in json.loads(text or "[]"))
+        except (ValueError, TypeError):
+            return ()
+    return SavedScope(row["id"], row["name"], numbers(row["places"]), numbers(row["books"]),
+                      bool(row["cart"]))
+
+
 def _book(row) -> Book:
     return Book(
         id=row["id"], title=row["title"], author=row["author"], filename=row["filename"],
@@ -131,6 +164,7 @@ def _book(row) -> Book:
         last_page=row["last_page"], last_offset=row["last_offset"], last_zoom=row["last_zoom"],
         last_zoom_mode=row["last_zoom_mode"], notes=row["notes"], ready=bool(row["ready"]),
         indexed=bool(row["indexed"]), edited=bool(row["edited"]), text_pages=row["text_pages"],
+        contents_entries=row["contents_entries"],
     )
 
 
@@ -157,7 +191,7 @@ class Library:
 
     def subscribe(self, callback) -> None:
         """callback(what) with what in {'places', 'books', 'ribbons', 'tables', 'excerpts',
-        'page_labels'}."""
+        'page_labels', 'scopes'}."""
         self._listeners.append(callback)
 
     def unsubscribe(self, callback) -> None:
@@ -362,6 +396,7 @@ class Library:
         """Remove a tome from the library, including Bookwyrm's copy of the file."""
         with self.db:
             self.db.execute("DELETE FROM pages_fts WHERE book_id = ?", (book_id,))
+            self.db.execute("DELETE FROM contents_fts WHERE book_id = ?", (book_id,))
             self.db.execute("DELETE FROM books WHERE id = ?", (book_id,))
         self._rows = None  # freed rows may be reused by other text
         self._printed.pop(book_id, None)
@@ -748,6 +783,90 @@ class Library:
         if labels and 0 <= page < len(labels) and labels[page]:
             return labels[page]
         return str(page + 1)
+
+    # -- contents (the headings a tome lists) ------------------------------------------------
+
+    def set_contents(self, book_id: int, entries) -> None:
+        """Keep a tome's contents: `entries` is [(level, title, 0-based page), ...] in
+        the order the tome lists them. An empty list still counts as having been read."""
+        rows, trail = [], []  # trail: the headings above the current one, by level
+        for level, title, page in entries or []:
+            title = " ".join(str(title).split())
+            if not title or page is None or int(page) < 0:
+                continue
+            level = max(1, int(level))
+            del trail[level - 1:]
+            rows.append((title, book_id, int(page), level, trail[-1] if trail else ""))
+            trail.append(title)
+        with self.db:
+            self.db.execute("DELETE FROM contents_fts WHERE book_id = ?", (book_id,))
+            self.db.executemany(
+                """INSERT INTO contents_fts (title, book_id, page, level, parent)
+                   VALUES (?, ?, ?, ?, ?)""", rows)
+            self.db.execute("UPDATE books SET contents_entries = ? WHERE id = ?",
+                            (len(rows), book_id))
+        self._changed("page_labels")  # how pages are named and found, not what is shelved
+
+    def books_without_contents(self) -> list[Book]:
+        """Tomes whose contents have never been read (see set_contents)."""
+        rows = self.db.execute(
+            "SELECT * FROM books WHERE ready = 1 AND contents_entries IS NULL ORDER BY id")
+        return [_book(r) for r in rows]
+
+    def find_headings(self, text: str, books=None, limit: int = 12) -> list[Heading]:
+        """Contents entries matching `text`, the best first. Every word must be in the
+        heading; the last one may be unfinished. `books` limits it to those tomes."""
+        query = fts_query(text)
+        if not query:
+            return []
+        scope = None if books is None else set(books)
+        rows = self.db.execute(
+            """SELECT title, book_id, page, level, parent FROM contents_fts
+               WHERE contents_fts MATCH ? ORDER BY rank, level, length(title) LIMIT 400""",
+            (query,))
+        found = [Heading(int(r["book_id"]), r["title"], int(r["page"]), int(r["level"]),
+                         r["parent"] or "")
+                 for r in rows if scope is None or int(r["book_id"]) in scope]
+        # A heading that *is* the words asked for comes first, then one that begins with
+        # them, then the rest as the index ranked them (the sorts keep that order).
+        asked = " ".join(text.lower().replace('"', " ").split())
+        found.sort(key=lambda h: (h.title.lower() != asked,
+                                  not h.title.lower().startswith(asked)))
+        return found[:limit]
+
+    # -- saved choices of where to search -----------------------------------------------------
+
+    def saved_scopes(self) -> list[SavedScope]:
+        rows = self.db.execute("SELECT * FROM saved_scopes ORDER BY name COLLATE NOCASE")
+        return [_saved_scope(r) for r in rows]
+
+    def saved_scope(self, scope_id: int) -> SavedScope | None:
+        row = self.db.execute("SELECT * FROM saved_scopes WHERE id = ?", (scope_id,)).fetchone()
+        return _saved_scope(row) if row else None
+
+    def save_scope(self, name: str, places=(), books=(), cart: bool = False) -> SavedScope:
+        """Keep a choice under a name; saving under a name already used replaces it."""
+        name = " ".join(str(name).split())
+        if not name:
+            raise LibraryError("A saved choice needs a name.")
+        if not (places or books or cart):
+            raise LibraryError("Tick something to search in before saving the choice.")
+        with self.db:
+            self.db.execute(
+                """INSERT INTO saved_scopes (name, places, books, cart) VALUES (?, ?, ?, ?)
+                   ON CONFLICT(name) DO UPDATE SET name = excluded.name,
+                       places = excluded.places, books = excluded.books, cart = excluded.cart""",
+                (name, json.dumps(sorted(int(p) for p in places)),
+                 json.dumps(sorted(int(b) for b in books)), int(bool(cart))))
+        self._changed("scopes")
+        row = self.db.execute("SELECT * FROM saved_scopes WHERE name = ? COLLATE NOCASE",
+                              (name,)).fetchone()
+        return _saved_scope(row)
+
+    def delete_scope(self, scope_id: int) -> None:
+        with self.db:
+            self.db.execute("DELETE FROM saved_scopes WHERE id = ?", (scope_id,))
+        self._changed("scopes")
 
     def books_without_page_labels(self) -> list[Book]:
         """Tomes in the library whose printed page numbers have never been looked for."""

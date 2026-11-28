@@ -22,6 +22,8 @@ DEFAULTS = {
     # is a plain library for any PDFs.
     "tabletop/enabled": True,
     "sidebar/plain_names": False,  # "Search Text" for "Card Catalogue", and so on
+    "lookup/scope": 0,  # Quick Lookup: the saved choice it looks in (0 = every tome)
+    "lookup/table": 0,  # Quick Lookup: the Study Table its pins go to (0 = not chosen yet)
 }
 
 

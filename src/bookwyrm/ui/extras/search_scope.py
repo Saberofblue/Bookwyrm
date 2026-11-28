@@ -8,17 +8,19 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
+    QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
 )
 
-from bookwyrm.db.repo import Library
+from bookwyrm.db.repo import Library, LibraryError
 from bookwyrm.ui import names
 from bookwyrm.ui.theme import icons
 
@@ -47,6 +49,11 @@ class Scope:
 
 def scope_of(places=(), books=(), cart: bool = False) -> Scope:
     return Scope(frozenset(places), frozenset(books), bool(cart))
+
+
+def scope_from(saved) -> Scope:
+    """The Scope a saved choice (repo.SavedScope) stands for."""
+    return Scope(frozenset(saved.places), frozenset(saved.books), bool(saved.cart))
 
 
 def still_valid(library: Library, scope: Scope) -> Scope:
@@ -106,6 +113,33 @@ class ScopePicker(QFrame):
 
         title = QLabel("Search in")
         title.setObjectName("sectionLabel")
+        # Choices saved under a name, to use again here and in Quick Lookup.
+        self.saved = QComboBox()
+        self.saved.setToolTip("A choice you saved earlier")
+        self.saved.activated.connect(self._saved_chosen)
+        self.remove_saved = QToolButton()
+        self.remove_saved.setText("Remove")
+        self.remove_saved.setToolTip("Forget the saved choice shown")
+        self.remove_saved.clicked.connect(self._remove_saved)
+        saved_row = QHBoxLayout()
+        saved_row.addWidget(self.saved, 1)
+        saved_row.addWidget(self.remove_saved)
+        self.save_name = QLineEdit()
+        self.save_name.setPlaceholderText("Save this choice as… (My 5e core books)")
+        self.save_name.setToolTip("Give what is ticked a name, to use it again here and in "
+                                  "Quick Lookup")
+        self.save_name.textChanged.connect(lambda _text: self._refresh_button())
+        self.save_name.returnPressed.connect(self._save)
+        self.save_button = QPushButton("Save")
+        self.save_button.setAutoDefault(False)
+        self.save_button.clicked.connect(self._save)
+        self.save_problem = QLabel("")
+        self.save_problem.setObjectName("catalogueNote")
+        self.save_problem.setWordWrap(True)
+        self.save_problem.hide()
+        save_row = QHBoxLayout()
+        save_row.addWidget(self.save_name, 1)
+        save_row.addWidget(self.save_button)
         self.find = QLineEdit()
         self.find.setPlaceholderText("Find a bookcase, shelf, set or tome…")
         self.find.setClearButtonEnabled(True)
@@ -138,11 +172,14 @@ class ScopePicker(QFrame):
         layout.setContentsMargins(12, 10, 12, 10)
         layout.setSpacing(8)
         layout.addWidget(title)
+        layout.addLayout(saved_row)
         layout.addWidget(self.find)
         layout.addWidget(self.tree, 1)
         layout.addWidget(self.empty)
+        layout.addLayout(save_row)
+        layout.addWidget(self.save_problem)
         layout.addLayout(buttons)
-        self.resize(380, 460)
+        self.resize(400, 540)
 
         self._settle = QTimer(self, singleShot=True, interval=120)
         self._settle.timeout.connect(self.changed)
@@ -202,6 +239,49 @@ class ScopePicker(QFrame):
         self.empty.setVisible(not has_rows)
         self._apply(scope)
         self._filter(self.find.text())
+        self._list_saved()
+
+    # -- choices saved under a name ---------------------------------------------------------
+
+    def _list_saved(self, select: int | None = None) -> None:
+        saved = self.library.saved_scopes()
+        self.saved.blockSignals(True)
+        self.saved.clear()
+        self.saved.addItem("Saved choices…" if saved else "No saved choices yet", 0)
+        for entry in saved:
+            self.saved.addItem(entry.name, entry.id)
+        current = self.scope()
+        chosen = select if select is not None else next(
+            (entry.id for entry in saved if scope_from(entry) == current), 0)
+        self.saved.setCurrentIndex(max(0, self.saved.findData(chosen)))
+        self.saved.setEnabled(bool(saved))
+        self.saved.blockSignals(False)
+        self.remove_saved.setEnabled(bool(self.saved.currentData()))
+
+    def _saved_chosen(self, _index: int) -> None:
+        saved = self.library.saved_scope(self.saved.currentData() or 0)
+        self.remove_saved.setEnabled(saved is not None)
+        if saved is not None:
+            self.set_scope(still_valid(self.library, scope_from(saved)), announce=True)
+
+    def _remove_saved(self) -> None:
+        scope_id = self.saved.currentData()
+        if scope_id:
+            self.library.delete_scope(scope_id)
+            self._list_saved(select=0)
+
+    def _save(self) -> None:
+        chosen = self.scope()
+        try:
+            kept = self.library.save_scope(self.save_name.text(), chosen.places, chosen.books,
+                                           chosen.cart)
+        except LibraryError as problem:
+            self.save_problem.setText(str(problem))
+            self.save_problem.show()
+            return
+        self.save_problem.hide()
+        self.save_name.clear()
+        self._list_saved(select=kept.id)
 
     def _rows(self):
         """Every row, parents before their children."""
@@ -305,9 +385,10 @@ class ScopePicker(QFrame):
         self._boxed = False
 
     def _refresh_button(self) -> None:
-        self.everything.setEnabled(any(
-            self.tree.topLevelItem(i).checkState(0) != Unchecked
-            for i in range(self.tree.topLevelItemCount())))
+        ticked = any(self.tree.topLevelItem(i).checkState(0) != Unchecked
+                     for i in range(self.tree.topLevelItemCount()))
+        self.everything.setEnabled(ticked)
+        self.save_button.setEnabled(ticked and bool(self.save_name.text().strip()))
 
     # -- finding a row ------------------------------------------------------------------
 

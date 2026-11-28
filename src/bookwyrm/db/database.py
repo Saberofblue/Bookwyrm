@@ -7,7 +7,7 @@ import sqlite3
 from importlib import resources
 from pathlib import Path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 BACKUP_NAME = "bookwyrm-before-upgrade.db"  # the catalogue as it was before the last upgrade
 
 # A page counts as holding text when it has this many characters besides spaces and line
@@ -34,6 +34,18 @@ UPGRADES = {
             (SELECT pages FROM counted WHERE counted.book_id = books.id), 0)
             WHERE indexed = 1;
         DROP TABLE counted
+    """,
+    # From 3 to 4: each tome's contents (headings), for Quick Lookup, which the app fills in
+    # by examining each tome; and choices of where to search, saved under a name.
+    3: """
+        ALTER TABLE books ADD COLUMN contents_entries INTEGER;
+        CREATE VIRTUAL TABLE contents_fts USING fts5(
+            title, book_id UNINDEXED, page UNINDEXED, level UNINDEXED, parent UNINDEXED,
+            tokenize = 'porter unicode61 remove_diacritics 2');
+        CREATE TABLE saved_scopes (
+            id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            places TEXT NOT NULL DEFAULT '[]', books TEXT NOT NULL DEFAULT '[]',
+            cart INTEGER NOT NULL DEFAULT 0)
     """,
 }
 

@@ -77,13 +77,15 @@ class Importer(QObject):
         self.library.discard_unfinished()
         for book in self.library.unindexed_books():
             self.reindex(book.id)
-        # Tomes added before Bookwyrm kept printed page numbers: look for theirs now. (A tome
-        # being read again above reports its numbers when the reading is done.)
+        # Tomes added before Bookwyrm kept printed page numbers or contents: look for theirs
+        # now. (A tome being read again above reports them when the reading is done.)
         reading = {state.get("book_id") for state in self._jobs.values()}
-        for book in self.library.books_without_page_labels():
+        unexamined = {book.id: book for book in (*self.library.books_without_page_labels(),
+                                                 *self.library.books_without_contents())}
+        for book in unexamined.values():
             if book.id not in reading:
-                self._start({"kind": "labels", "book_id": book.id},
-                            ("labels", str(self.library.book_file(book))))
+                self._start({"kind": "facts", "book_id": book.id},
+                            ("facts", str(self.library.book_file(book))))
 
     def forget(self, book_id: int) -> None:
         """Stop working on a tome (it is being removed or re-read)."""
@@ -153,16 +155,23 @@ class Importer(QObject):
         elif op == "indexed":
             del self._jobs[job]
             if self.library.book(state["book_id"]) is not None:
-                self.library.set_page_labels(state["book_id"], msg[3] if len(msg) > 3 else None)
+                self._keep_facts(state["book_id"], msg[3] if len(msg) > 3 else None)
                 self.library.set_indexed(state["book_id"], True)
-        elif op == "labels":
+        elif op == "facts":
             del self._jobs[job]
             if self.library.book(state["book_id"]) is not None:
-                self.library.set_page_labels(state["book_id"], msg[2])
+                self._keep_facts(state["book_id"], msg[2])
         elif op == "job_failed":
             del self._jobs[job]
             self._failed(state, msg[2])
         self._announce()
+
+    def _keep_facts(self, book_id: int, facts: dict | None) -> None:
+        """Store what the worker read from a tome besides its text. None means it could
+        not be read just now; it is looked for again at the next start."""
+        if facts is not None:
+            self.library.set_page_labels(book_id, facts.get("labels"))
+            self.library.set_contents(book_id, facts.get("contents") or [])
 
     # -- steps ------------------------------------------------------------------
 

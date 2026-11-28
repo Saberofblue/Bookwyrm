@@ -1,5 +1,6 @@
--- Bookwyrm catalogue, schema version 3.
--- (Version 2 added places.collapsed; version 3 added books.text_pages and page_labels.
+-- Bookwyrm catalogue, schema version 4.
+-- (Version 2 added places.collapsed; version 3 added books.text_pages and page_labels;
+-- version 4 added books.contents_entries, contents_fts and saved_scopes.
 -- database.py upgrades older catalogues in place.)
 
 CREATE TABLE books (
@@ -21,6 +22,7 @@ CREATE TABLE books (
     ready           INTEGER NOT NULL DEFAULT 0,    -- 1 once the file is in the library
     indexed         INTEGER NOT NULL DEFAULT 0,    -- 1 once pages_fts holds its text
     text_pages      INTEGER,                       -- pages found to hold text; NULL = not counted
+    contents_entries INTEGER,                      -- headings read into contents_fts; NULL = not read
     edited          INTEGER NOT NULL DEFAULT 0     -- 1 once an archive copy exists
 );
 
@@ -84,6 +86,11 @@ CREATE INDEX ribbons_book ON ribbons(book_id, page);
 -- The numbers printed on a tome's pages, as a JSON list with one entry per page ("iv", "86").
 -- An empty list means the tome was examined and records none; no row means not yet examined.
 CREATE TABLE page_labels (book_id INTEGER PRIMARY KEY REFERENCES books(id) ON DELETE CASCADE, labels TEXT NOT NULL);
+
+-- The contents (headings) each tome lists, for looking a heading up; page is 0-based, and parent is the heading it stands under.
+CREATE VIRTUAL TABLE contents_fts USING fts5(title, book_id UNINDEXED, page UNINDEXED, level UNINDEXED, parent UNINDEXED, tokenize = 'porter unicode61 remove_diacritics 2');
+-- A choice of places and tomes to search in, saved under a name (saved_scopes).
+CREATE TABLE saved_scopes (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, places TEXT NOT NULL DEFAULT '[]', books TEXT NOT NULL DEFAULT '[]', cart INTEGER NOT NULL DEFAULT 0);
 
 -- One row per page of text; page is 0-based.
 CREATE VIRTUAL TABLE pages_fts USING fts5(

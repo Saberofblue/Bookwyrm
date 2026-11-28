@@ -71,6 +71,17 @@ In the Card Catalogue:
 - Tomes can be listed best match first, most pages first, or by title.
 - Words typed without quotes must all be on the page; pages where they stand together
   come first. Put a phrase in "quotes" to require it exactly.
+- A choice of what to search in can be **saved under a name** ("My 5e core books") in
+  the Search in picker, to use again there and in Quick Lookup.
+
+**Quick Lookup** (⌘K, from anywhere) is one box that finds a heading or a page: it
+lists the contents entries that match in your tomes, then the best page of each tome
+whose text matches. Return opens the chosen one; ⌘Return pins it to a Study Table
+instead, and the box stays open for the next. It can be kept to a saved choice of tomes.
+
+**Names.** The sidebar's corners carry library names (Card Catalogue, Reading Desk,
+Returns Cart, The Stacks, Commonplace Book). Settings can switch them to plain ones
+(Search Text, Recent, Unorganized, All Tomes, Excerpts).
 - Results name pages by the number printed on them where a tome records one, as the
   reader does.
 - **Right-click a result** to pin its page to a Study Table without opening the tome.
@@ -95,10 +106,24 @@ In the Card Catalogue:
 | Pin page to a Study Table | ⇧⌘P |
 | Move tome to the other side / open it alongside | ⌘\ / ⇧⌘\ |
 | Back to the Library | ⌘L |
+| Quick Lookup | ⌘K |
+| Dice tray | ⌘R |
 
 Links inside a tome work: click a contents entry or a "see page 212" and use Back to
 return. Where a tome records the numbers printed on its pages, the page box shows and
 accepts those (type `86` for the page printed 86; `#93` for the 93rd sheet of the file).
+
+## Tabletop tools
+
+Bookwyrm has a pack of tools for role-playing games, switched on or off in Settings
+(off, it is a plain library for any PDFs). So far it holds the **dice tray**:
+
+- The round button in the window's corner (⌘R) opens it: dice to click, a box for
+  anything else (`2d6+3`, `4d6kh3` to keep the highest three, `d%`), and a log of rolls.
+- **Dice written in a tome roll when clicked.** `3d10 + 8` and `+13 to hit` are outlined
+  on the page; a card in the corner shows the dice that came up and the total.
+- Hold **Shift** to roll a d20 with advantage, or other dice as a critical hit (twice
+  the dice); hold **Alt** (⌥) for disadvantage.
 
 ## The Scriptorium (editing)
 
@@ -182,7 +207,7 @@ python3 -m venv .venv
 
 Layout: `src/bookwyrm/db` (catalogue), `library` (import and indexing), `pdf` (the
 helper process that owns each open tome, and the editing engine), `updates` (Bookwyrm
-updating itself), `ui` (interface and theme). `spikes/` holds the measurements the design was based on. Artwork credits are
+updating itself), `tabletop` (the role-playing pack), `ui` (interface and theme). `spikes/` holds the measurements the design was based on. Artwork credits are
 in `src/bookwyrm/ui/theme/assets/CREDITS.md` and under Help → About.
 
 **Releases and updates.** Bookwyrm updates itself from this project's GitHub releases,
