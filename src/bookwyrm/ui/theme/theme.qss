@@ -293,6 +293,42 @@ QTreeView#scopeTree::indicator:indeterminate {
     image: url("@assets/icons/tick-part.svg");
 }
 
+/* ---- the tabletop pack: dice tray ---- */
+QToolButton#diceButton {
+    background: @frost_700;
+    border: 1px solid @frost_500;
+    border-radius: 24px;
+}
+QToolButton#diceButton:hover {
+    background: #3a82aa;
+}
+QToolButton#diceButton:checked {
+    background: @amber_700;
+    border-color: @amber_400;
+}
+QFrame#dicePanel, QFrame#diceToast {
+    background: @stone_800;
+    border: 1px solid @stone_500;
+    border-radius: 10px;
+}
+QFrame#dicePanel QToolButton {
+    background: @stone_700;
+    border: 1px solid @stone_500;
+    padding: 5px 2px;
+    min-width: 34px;
+}
+QFrame#dicePanel QToolButton:hover {
+    background: @stone_600;
+    border-color: @frost_500;
+}
+QListWidget#diceLog {
+    background: @stone_900;
+}
+QListWidget#diceLog::item {
+    padding: 5px 6px;
+    border-bottom: 1px solid @stone_700;
+}
+
 /* ---- status bar: the Librarian speaks here ---- */
 QStatusBar {
     background: @stone_900;

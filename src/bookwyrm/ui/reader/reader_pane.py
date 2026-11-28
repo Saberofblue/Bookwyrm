@@ -18,7 +18,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from bookwyrm import tabletop
 from bookwyrm.db.repo import LibraryError
+from bookwyrm.tabletop import dice
 from bookwyrm.ui import prefs
 from bookwyrm.ui.editor.scriptorium import Scriptorium
 from bookwyrm.ui.extras.boards import image_bytes, section_title, thumbnail_bytes
@@ -37,6 +39,11 @@ MODE_TIPS = {
 }
 
 
+def _dice_in_text(words) -> list:
+    """What the page view is given to find clickable spots: the dice in a page's words."""
+    return [(rollable.rect, rollable) for rollable in dice.find_rollables(words)]
+
+
 class ReaderPane(QWidget):
     stateChanged = Signal()  # page or zoom changed; used to persist "resume here"
     notice = Signal(str)  # a short message for the status bar
@@ -44,6 +51,9 @@ class ReaderPane(QWidget):
     aboutToSave = Signal(int)  # book id: its file is about to be replaced
     tomeSaved = Signal(int)  # book id: its file changed on disk
     coverChanged = Signal(int)  # book id: its cover image was re-rendered
+    # Dice in the text were clicked: the dice.Rollable, the keys held, where it was
+    # ("Monster Manual, p. 166"). The window's dice tray makes the roll.
+    rollRequested = Signal(object, object, str)
 
     def __init__(self, session, parent=None):
         super().__init__(parent)
@@ -172,6 +182,7 @@ class ReaderPane(QWidget):
         self.side.pages.pageRequested.connect(self.view.jump_to)
         self.side.ribbons.pageRequested.connect(self._jump_to_saved_page)
         self.view.linkActivated.connect(self.follow_link)
+        self.view.hotspotActivated.connect(self._spot_clicked)
         self.view.historyChanged.connect(self._on_history)
         self.side.ribbons.addRequested.connect(self.toggle_ribbon)
         self.side.ribbons.renamed.connect(self._rename_ribbon)
@@ -483,6 +494,17 @@ class ReaderPane(QWidget):
         self._side_button.setChecked(show_side)
         self.set_reading_mode(prefs.get("reader/mode"))
         self.view.set_spread(prefs.get("reader/spread"))
+        # The tabletop pack: dice written in the text can be clicked to roll them.
+        self.view.set_hotspot_finder(_dice_in_text if tabletop.enabled() else None)
+
+    def _spot_clicked(self, page: int, payload, modifiers) -> None:
+        if isinstance(payload, dice.Rollable):
+            title = (self.session.info or {}).get("title") or ""
+            if self.library is not None and self.book_id is not None:
+                book = self.library.book(self.book_id)
+                title = book.title if book is not None else title
+            where = f"p. {self.page_text(page)}"
+            self.rollRequested.emit(payload, modifiers, f"{title}, {where}" if title else where)
 
     # -- getting around: printed page numbers, Back and Forward, links -------------
 

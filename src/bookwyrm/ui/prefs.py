@@ -18,6 +18,10 @@ DEFAULTS = {
     "shelves/view": "covers",  # covers | list
     "shelves/sort": "shelf",  # shelf | title | author | added | read
     "catalogue/order": "best",  # search results by tome: best | pages | title
+    # The tabletop pack: tools for role-playing games (dice, and more to come). Off, Bookwyrm
+    # is a plain library for any PDFs.
+    "tabletop/enabled": True,
+    "sidebar/plain_names": False,  # "Search Text" for "Card Catalogue", and so on
 }
 
 

@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
     QGraphicsView,
     QLineEdit,
     QPlainTextEdit,
+    QToolTip,
 )
 
 from bookwyrm.ui.reader import selection
@@ -44,6 +45,9 @@ READING_MODES = ("day", "candle", "night")
 CANDLE_TINT = QColor(247, 221, 172)  # multiplied over the page: warm, dimmer whites
 NIGHT_TINT = QColor(214, 220, 232)  # softens the inverted page
 SELECTION_COLOR = QColor(111, 191, 227, 95)
+HOTSPOT_COLOR = QColor(176, 58, 46, 150)  # the outline round something clickable in the text
+HOTSPOT_HOVER = QColor(176, 58, 46, 255)
+HOTSPOT_FILL = QColor(176, 58, 46, 38)
 HIT_COLOR = QColor(255, 204, 64, 110)
 CURRENT_HIT_COLOR = QColor(255, 140, 20, 150)
 RIBBON_COLOR = QColor("#b3262e")
@@ -220,6 +224,18 @@ class PageItem(QGraphicsItem):
                 painter.fillRect(rect, CURRENT_HIT_COLOR if is_current else HIT_COLOR)
         for rect in view.selection_rects.get(self.index, ()):
             painter.fillRect(rect, SELECTION_COLOR)
+        spots = view.hotspots.get(self.index)
+        if spots:  # things in the text that do something when clicked (dice to roll)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            for number, (rect, _payload) in enumerate(spots):
+                hot = view.hot_spot == (self.index, number)
+                pen = QPen(HOTSPOT_HOVER if hot else HOTSPOT_COLOR, 0)  # one device pixel
+                painter.setPen(pen)
+                if hot:
+                    painter.setBrush(HOTSPOT_FILL)
+                painter.drawRoundedRect(rect.adjusted(-1.2, -0.6, 1.2, 0.6), 1.6, 1.6)
+                painter.setBrush(Qt.BrushStyle.NoBrush)
         if view.marquee is not None and view.marquee[0] == self.index:
             box = view.marquee[1]
             painter.fillRect(box, QColor(111, 191, 227, 45))
@@ -259,6 +275,8 @@ class PageView(QGraphicsView):
     objectDeleteRequested = Signal(int, int)  # page, xref
     inlineTabbed = Signal(bool)  # Tab (False) or Shift+Tab (True) left an inline editor
     linkActivated = Signal(object)  # {"page": int, "y": float} or {"uri": str}
+    # Something clickable in the text was clicked: page, what it is, the keys held.
+    hotspotActivated = Signal(int, object, object)
     historyChanged = Signal(bool, bool)  # can go back, can go forward
 
     def __init__(self, parent=None):
@@ -331,6 +349,15 @@ class PageView(QGraphicsView):
         self.links: dict[int, list[tuple[QRectF, dict]]] = {}
         self._link_requests: dict[int, int] = {}  # req_id -> page
         self._pressed_link: dict | None = None
+        # Clickable spots in the text, found from each page's words by `hotspot_finder`
+        # (set by whoever owns this view): words -> [((x0, y0, x1, y1), payload), ...].
+        # A payload's `tip` attribute, if it has one, is shown when the pointer rests on it.
+        # Today these are dice to roll (bookwyrm.tabletop.dice); the view knows nothing of
+        # what they are.
+        self.hotspot_finder = None
+        self.hotspots: dict[int, list[tuple[QRectF, object]]] = {}
+        self.hot_spot: tuple[int, int] | None = None  # the one under the pointer
+        self._pressed_spot: tuple[int, int] | None = None
         self.resizable = False  # may the selected object be resized by its corners?
         self.viewport().setMouseTracking(True)  # to show a hand over links
 
@@ -386,6 +413,8 @@ class PageView(QGraphicsView):
         self._word_requests.clear()
         self.links.clear()
         self._link_requests.clear()
+        self.hotspots.clear()
+        self.hot_spot = self._pressed_spot = None
         self._selected, self.selection_rects = {}, {}
         self._anchor = self._focus = None
         self.hits, self.current_hit = {}, None
@@ -475,6 +504,7 @@ class PageView(QGraphicsView):
                 self.page_revs[page] = old + 1
                 self._words.pop(page, None)
                 self.links.pop(page, None)
+                self.hotspots.pop(page, None)
                 self.previews.pop(page, None)
                 self.object_boxes.pop(page, None)
                 if self.hits.pop(page, None) is not None and self.current_hit \
@@ -669,6 +699,11 @@ class PageView(QGraphicsView):
         for index in pages:  # links are cheap: learn them for whatever is near
             if index not in self.links and index not in self._link_requests.values():
                 self._link_requests[self._session.query("links", index)] = index
+            if self.hotspot_finder is not None and index not in self.hotspots:
+                if index in self._words:
+                    self._find_hotspots(index)
+                else:
+                    self._need_words(index)  # found when the words arrive
         if pages:
             for index in range(max(0, pages[0] - 4), min(len(self._items), pages[-1] + 5)):
                 key = ("preview", index)
@@ -974,6 +1009,33 @@ class PageView(QGraphicsView):
         return QPointF(min(max(local.x(), 0.0), item.rect.width()),
                        min(max(local.y(), 0.0), item.rect.height()))
 
+    def set_hotspot_finder(self, finder) -> None:
+        """Start (or, with None, stop) marking clickable spots in the text."""
+        if finder is self.hotspot_finder:
+            return
+        self.hotspot_finder = finder
+        self.hotspots.clear()
+        self.hot_spot = self._pressed_spot = None
+        for item in self._items:
+            item.update()
+        self._schedule_refresh()  # fetches the words of the pages in view, if needed
+
+    def _find_hotspots(self, page: int) -> None:
+        try:
+            found = self.hotspot_finder(self._words.get(page) or [])
+        except Exception:  # a finder must never stop a page from being read
+            found = []
+        self.hotspots[page] = [(QRectF(x0, y0, x1 - x0, y1 - y0), payload)
+                               for (x0, y0, x1, y1), payload in found]
+        if 0 <= page < len(self._items):
+            self._items[page].update()
+
+    def _hotspot_at(self, page: int, point: QPointF) -> tuple[int, int] | None:
+        for number, (rect, _payload) in enumerate(self.hotspots.get(page, ())):
+            if rect.adjusted(-1.5, -1.0, 1.5, 1.0).contains(point):
+                return (page, number)
+        return None
+
     def _need_words(self, page: int) -> None:
         if page in self._words or page in self._word_requests.values():
             return
@@ -993,6 +1055,8 @@ class PageView(QGraphicsView):
         self._words[page] = payload
         while len(self._words) > WORD_CACHE:
             self._words.popitem(last=False)
+        if self.hotspot_finder is not None:
+            self._find_hotspots(page)
         if self._anchor is not None and self._focus is not None and self.tool in TEXT_TOOLS:
             self._update_selection()
             if self._press_pos is None and self._selection_ready():
@@ -1101,7 +1165,7 @@ class PageView(QGraphicsView):
         self._pending_markup = None
         self._anchor, self._focus = hit, None
         self.preview = self._grab = None
-        self._pressed_link = None
+        self._pressed_link = self._pressed_spot = None
         tool = self.tool
         if hit is None:
             if tool == "pointer":
@@ -1109,6 +1173,7 @@ class PageView(QGraphicsView):
         elif tool in TEXT_TOOLS:
             if tool == "select":
                 self._pressed_link = self._link_at(*hit)
+                self._pressed_spot = self._hotspot_at(*hit)
             self._need_words(hit[0])
         elif tool == "ink":
             self.preview = ("ink", hit[0], [hit[1]])
@@ -1128,8 +1193,21 @@ class PageView(QGraphicsView):
         """Show what a click here would do: follow a link, or resize the selection."""
         hit = self._page_point(pos)
         shape = None
+        spot = self._hotspot_at(*hit) if hit is not None and self.tool == "select" else None
+        if spot != self.hot_spot:
+            for changed in (self.hot_spot, spot):
+                if changed is not None and changed[0] < len(self._items):
+                    self._items[changed[0]].update()
+            self.hot_spot = spot
+            tip = getattr(self.hotspots[spot[0]][spot[1]][1], "tip", "") if spot else ""
+            if tip:
+                QToolTip.showText(self.viewport().mapToGlobal(pos), tip, self.viewport())
+            else:
+                QToolTip.hideText()
         if hit is not None:
-            if self.tool == "select" and self._link_at(*hit) is not None:
+            if spot is not None:
+                shape = Qt.CursorShape.PointingHandCursor
+            elif self.tool == "select" and self._link_at(*hit) is not None:
                 shape = Qt.CursorShape.PointingHandCursor
             elif self.tool == "pointer":
                 handle = self._handle_at(*hit)
@@ -1192,6 +1270,11 @@ class PageView(QGraphicsView):
                 self.pageClicked.emit(tool, page, start, where)
             elif tool == "select" and self._pressed_link is not None:
                 self.linkActivated.emit(self._pressed_link)
+            elif tool == "select" and self._pressed_spot is not None:
+                spot_page, number = self._pressed_spot
+                spots = self.hotspots.get(spot_page, ())
+                if number < len(spots):
+                    self.hotspotActivated.emit(spot_page, spots[number][1], event.modifiers())
         else:
             self._selecting = False
             if tool in TEXT_TOOLS:

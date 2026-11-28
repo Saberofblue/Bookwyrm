@@ -22,12 +22,14 @@ from PySide6.QtWidgets import (
     QTextEdit,
 )
 
+from bookwyrm import tabletop
 from bookwyrm.db.repo import Library
 from bookwyrm.library.importer import Importer
 from bookwyrm.pdf.session_client import DocumentSession
 from bookwyrm.ui import prefs
 from bookwyrm.ui.library.library_page import LibraryPage
 from bookwyrm.ui.reader.reader_pane import ReaderPane
+from bookwyrm.ui.tabletop.dice_tray import DiceTray
 from bookwyrm.ui.theme import icons
 
 
@@ -111,7 +113,9 @@ class MainWindow(QMainWindow):
         self._dirty: set[ReaderPane] = set()
         self._save_timer = QTimer(self, singleShot=True, interval=800)
         self._save_timer.timeout.connect(self._save_reading_states)
+        self.dice = DiceTray(self)  # part of the tabletop pack; hidden when that is off
         self._build_menus()
+        self._apply_tabletop()
 
         geometry = self.settings.value("window/geometry")
         if geometry is not None:
@@ -242,6 +246,10 @@ class MainWindow(QMainWindow):
         self._add(go, "&First Page", QKeySequence("Ctrl+Up"), self._view("go_to_page", 0))
         self._add(go, "Las&t Page", QKeySequence("Ctrl+Down"), self._view("go_to_page", 10**9))
 
+        # Tools for role-playing games; the whole menu goes when the pack is switched off.
+        self._tabletop_menu = self.menuBar().addMenu("&Tabletop")
+        self._add(self._tabletop_menu, "&Dice Tray", QKeySequence("Ctrl+R"), self.dice.toggle)
+
         help_menu = self.menuBar().addMenu("&Help")
         self._add(help_menu, "About Bookwyrm and Credits", None, self.show_about)
         updates = self._add(help_menu, "Check for &Updates…", None, self.check_for_updates)
@@ -295,6 +303,7 @@ class MainWindow(QMainWindow):
         dialog.readingChanged.connect(self._apply_reading_preferences)
         dialog.libraryChangeRequested.connect(self.libraryChangeRequested)
         dialog.updateCheckRequested.connect(self.check_for_updates)
+        dialog.tabletopChanged.connect(self._apply_tabletop)
         dialog.exec()
 
     # -- updating Bookwyrm itself ---------------------------------------------------------
@@ -331,6 +340,13 @@ class MainWindow(QMainWindow):
         for pane in self._panes():
             pane.apply_preferences()
 
+    def _apply_tabletop(self) -> None:
+        """Show or hide the tabletop pack's tools, as Settings has it."""
+        on = tabletop.enabled()
+        self.dice.set_enabled(on)
+        self._tabletop_menu.menuAction().setVisible(on)
+        self._apply_reading_preferences()  # dice in the text come and go with it
+
     def toggle_spread(self) -> None:
         """Facing pages side by side, for every open tome (and remembered)."""
         prefs.put("reader/spread", not prefs.get("reader/spread"))
@@ -352,6 +368,7 @@ class MainWindow(QMainWindow):
             self._escape.setEnabled(True)
             self.showFullScreen()
             self.current_pane().view.setFocus()
+            self.dice.reposition()
 
     def leave_full_screen(self) -> None:
         if not self.isFullScreen():
@@ -367,6 +384,7 @@ class MainWindow(QMainWindow):
             self.showMaximized()
         else:
             self.showNormal()
+        self.dice.reposition()
 
     def show_about(self) -> None:
         from bookwyrm import __version__
@@ -498,6 +516,7 @@ class MainWindow(QMainWindow):
         session.password_required.connect(lambda p=pane: self._ask_password(p))
         pane.stateChanged.connect(lambda p=pane: self._mark_dirty(p))
         pane.notice.connect(self.notice)
+        pane.rollRequested.connect(self.dice.roll_rollable)
         pane.dirtyChanged.connect(lambda _dirty, s=session: self._mark_unsaved(s))
         pane.aboutToSave.connect(self.importer.forget)  # stop reading a file about to change
         pane.tomeSaved.connect(self.importer.reindex)

@@ -43,6 +43,7 @@ class SettingsDialog(QDialog):
     libraryChangeRequested = Signal(str, str)  # folder, "move" | "switch"
     coverHeightChanged = Signal(int)
     updateCheckRequested = Signal()  # the Check for Updates button was pressed
+    tabletopChanged = Signal()  # the tabletop pack was switched on or off
     readingChanged = Signal()  # reading light, side panel or spread preference changed
 
     def __init__(self, library: Library, parent=None):
@@ -114,6 +115,14 @@ class SettingsDialog(QDialog):
         shelves = QFormLayout()
         shelves.addRow("Cover size on the shelves", self.cover)
 
+        # ---- the tabletop pack ----
+        self.tabletop = QCheckBox("Tools for role-playing games: a dice tray, and dice in a "
+                                  "tome's text that roll when clicked")
+        self.tabletop.setChecked(prefs.get("tabletop/enabled"))
+        self.tabletop.setToolTip("Switch this off to use Bookwyrm as a plain library for any "
+                                 "PDFs.")
+        self.tabletop.toggled.connect(self._tabletop_toggled)
+
         # ---- updates ----
         self.version = QLabel(f"This is Bookwyrm {__version__}. It looks for a newer "
                               "version only when you ask it to.")
@@ -147,11 +156,17 @@ class SettingsDialog(QDialog):
         layout.addWidget(self.spread)
         layout.addWidget(_section("SHELVES"))
         layout.addLayout(shelves)
+        layout.addWidget(_section("TABLETOP"))
+        layout.addWidget(self.tabletop)
         layout.addWidget(_section("UPDATES"))
         layout.addWidget(self.version)
         layout.addLayout(update_buttons)
         layout.addSpacing(8)
         layout.addWidget(buttons)
+
+    def _tabletop_toggled(self, on: bool) -> None:
+        prefs.put("tabletop/enabled", on)
+        self.tabletopChanged.emit()
 
     def _reading(self, key: str, value) -> None:
         prefs.put(key, value)

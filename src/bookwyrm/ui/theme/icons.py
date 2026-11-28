@@ -23,6 +23,7 @@ def _source(name: str) -> str:
 @lru_cache(maxsize=256)
 def pixmap(name: str, size: int, color: str = palette.SILVER_300, dpr: float = 2.0) -> QPixmap:
     svg = _source(name).replace('fill="#fff"', f'fill="{color}"')
+    svg = svg.replace('stroke="#fff"', f'stroke="{color}"')  # Bookwyrm's own line icons
     renderer = QSvgRenderer(QByteArray(svg.encode("utf-8")))
     image = QPixmap(QSize(round(size * dpr), round(size * dpr)))
     image.fill(Qt.GlobalColor.transparent)
