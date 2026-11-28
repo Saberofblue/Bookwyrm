@@ -12,6 +12,7 @@ from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QKeySequence, QP
 from PySide6.QtWidgets import QFileDialog, QInputDialog, QMenu, QToolBar, QToolButton
 
 from bookwyrm.db.repo import LibraryError
+from bookwyrm.ui import names
 from bookwyrm.ui.editor.dialogs import (
     ContentsEditor,
     PageOrganizer,
@@ -442,7 +443,8 @@ class Scriptorium(QObject):
             path, count = self._extract_requests.pop(request)
             self.extracted.emit(path)
             noun = "page" if count == 1 else "pages"
-            self.notice.emit(f"Copied {count} {noun} into a new tome on the Returns Cart.")
+            self.notice.emit(
+                f"Copied {count} {noun} into a new tome, waiting in {names.the('cart')}.")
         elif request in self._field_requests:
             page = self._field_requests.pop(request)
             self._fields[page] = payload

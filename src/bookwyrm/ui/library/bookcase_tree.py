@@ -9,6 +9,7 @@ from PySide6.QtGui import QBrush, QColor
 from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTreeWidget, QTreeWidgetItem
 
 from bookwyrm.db.repo import PARENT_KIND, Library, LibraryError
+from bookwyrm.ui import names
 from bookwyrm.ui.keys import hint
 from bookwyrm.ui.library.bookcase_view import MIME_BOOKS
 from bookwyrm.ui.theme import icons, palette, theme
@@ -16,13 +17,13 @@ from bookwyrm.ui.theme import icons, palette, theme
 MIME_PLACE = "application/x-bookwyrm-place"
 KEY_ROLE = Qt.ItemDataRole.UserRole
 
-# key, label, icon, tooltip
+# key, icon, tooltip. What each is called comes from ui/names.py (library or plain names).
 VIRTUAL = (
-    ("catalogue", "Card Catalogue", "archive-research", "Search the text of every tome"),
-    ("desk", "Reading Desk", "desk", "Tomes you have opened recently"),
-    ("cart", "Returns Cart", "hand-truck", "Imported tomes that are not shelved yet"),
-    ("stacks", "The Stacks", "book-pile", "Every tome in the library"),
-    ("commonplace", "Commonplace Book", "notebook", "Excerpts you have clipped from your tomes"),
+    ("catalogue", "archive-research", "Search the text of every tome"),
+    ("desk", "desk", "Tomes you have opened recently"),
+    ("cart", "hand-truck", "Imported tomes that are not shelved yet"),
+    ("stacks", "book-pile", "Every tome in the library"),
+    ("commonplace", "notebook", "Excerpts you have clipped from your tomes"),
 )
 KIND_ICON = {"bookcase": "bookshelf", "shelf": "stack", "set": "book-cover"}
 KIND_TIP = {
@@ -83,11 +84,13 @@ class BookcaseTree(QTreeWidget):
             "commonplace": len(library.excerpts()),
         }
         self._add_label("THE LIBRARY")
-        for key, label, icon, tip in VIRTUAL:
-            item = QTreeWidgetItem(self, [label, self._tally(virtual_counts[key])])
+        for key, icon, tip in VIRTUAL:
+            item = QTreeWidgetItem(self, [names.name(key), self._tally(virtual_counts[key])])
             item.setIcon(0, icons.icon(icon))
             if key == "catalogue":
                 tip = f"{tip} ({hint('Ctrl+Shift+F')})"
+            if names.plain():  # say what the library calls it, for whoever knew that name
+                tip = f"{tip}\n(the library's name for this is “{names.other(key)}”)"
             item.setToolTip(0, tip)
             item.setData(0, KEY_ROLE, ("virtual", key))
             item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)

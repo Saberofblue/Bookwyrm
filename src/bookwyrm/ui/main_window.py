@@ -26,7 +26,7 @@ from bookwyrm import tabletop
 from bookwyrm.db.repo import Library
 from bookwyrm.library.importer import Importer
 from bookwyrm.pdf.session_client import DocumentSession
-from bookwyrm.ui import prefs
+from bookwyrm.ui import names, prefs
 from bookwyrm.ui.library.library_page import LibraryPage
 from bookwyrm.ui.reader.reader_pane import ReaderPane
 from bookwyrm.ui.tabletop.dice_tray import DiceTray
@@ -115,6 +115,7 @@ class MainWindow(QMainWindow):
         self._save_timer.timeout.connect(self._save_reading_states)
         self.dice = DiceTray(self)  # part of the tabletop pack; hidden when that is off
         self._build_menus()
+        self._apply_names()
         self._apply_tabletop()
 
         geometry = self.settings.value("window/geometry")
@@ -204,8 +205,8 @@ class MainWindow(QMainWindow):
                   self._pane("step_match", 1))
         self._add(edit, "Find &Previous", QKeySequence.StandardKey.FindPrevious,
                   self._pane("step_match", -1))
-        self._add(edit, "Search the Card Catalo&gue…", QKeySequence("Ctrl+Shift+F"),
-                  self.show_catalogue)
+        self._search_action = self._add(edit, "", QKeySequence("Ctrl+Shift+F"),
+                                        self.show_catalogue)
         edit.addSeparator()
         self._add(edit, "&Excerpt Tool", QKeySequence("Ctrl+E"),
                   self._pane("toggle_excerpt_tool"))
@@ -304,6 +305,7 @@ class MainWindow(QMainWindow):
         dialog.libraryChangeRequested.connect(self.libraryChangeRequested)
         dialog.updateCheckRequested.connect(self.check_for_updates)
         dialog.tabletopChanged.connect(self._apply_tabletop)
+        dialog.namesChanged.connect(self._apply_names)
         dialog.exec()
 
     # -- updating Bookwyrm itself ---------------------------------------------------------
@@ -339,6 +341,13 @@ class MainWindow(QMainWindow):
     def _apply_reading_preferences(self) -> None:
         for pane in self._panes():
             pane.apply_preferences()
+
+    def _apply_names(self) -> None:
+        """Take up the names the library's corners go by (library names, or plain ones)."""
+        self._search_action.setText("Search &Text in Every Tome…" if names.plain()
+                                    else "Search the Card Catalo&gue…")
+        self.library_page.refresh()
+        self.library_page.commonplace.reload()
 
     def _apply_tabletop(self) -> None:
         """Show or hide the tabletop pack's tools, as Settings has it."""

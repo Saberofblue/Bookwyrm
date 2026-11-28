@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from bookwyrm.db.repo import Library
+from bookwyrm.ui import names
 from bookwyrm.ui.theme import icons
 
 ROLE = Qt.ItemDataRole.UserRole
@@ -75,7 +76,7 @@ def describe(library: Library, scope: Scope) -> str:
     chosen = len(scope.places) + len(scope.books) + int(scope.cart)
     if chosen == 1:
         if scope.cart:
-            return "the Returns Cart"
+            return names.the("cart")
         if scope.places:
             place = library.place(next(iter(scope.places)))
             if place is not None:
@@ -185,7 +186,7 @@ class ScopePicker(QFrame):
             add_place(bookcase, self.tree.invisibleRootItem())
         loose = library.unshelved_books()
         if loose:
-            cart = QTreeWidgetItem(self.tree, ["Returns Cart"])
+            cart = QTreeWidgetItem(self.tree, [names.name("cart")])
             cart.setIcon(0, icons.icon("hand-truck"))
             cart.setData(0, ROLE, CART)
             cart.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable

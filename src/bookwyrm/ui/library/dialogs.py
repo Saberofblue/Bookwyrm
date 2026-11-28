@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from bookwyrm.db.repo import CHILD_KIND, KIND_LABEL, Book, Library, LibraryError
+from bookwyrm.ui import names
 from bookwyrm.ui.theme import icons
 
 KIND_ICON = {"bookcase": "bookshelf", "shelf": "stack", "set": "book-cover"}
@@ -78,7 +79,7 @@ class PlacePicker(QTreeWidget):
         if select is None:
             select = self.place_id()
         self.clear()
-        cart = QTreeWidgetItem(self, ["Returns Cart — shelve them later"])
+        cart = QTreeWidgetItem(self, [f"{names.name('cart')} — shelve them later"])
         cart.setIcon(0, icons.icon("hand-truck"))
         cart.setData(0, ROLE, None)
         by_parent: dict = {}
@@ -208,7 +209,7 @@ def searchable_text(book: Book) -> str:
         return "Searchable text: still being read"
     if book.text_pages == 0:
         return ("Searchable text: none. Its pages are pictures, with no text in them, so "
-                "the Card Catalogue cannot search it")
+                "it cannot be searched")
     if book.text_pages >= book.page_count:
         return "Searchable text: on every page"
     return f"Searchable text: on {book.text_pages} of {book.page_count} pages"
@@ -240,11 +241,12 @@ class TomeDetailsDialog(QDialog):
 
         shelved = [" ▸ ".join(p.name for p in library.path(place.id))
                    for place in library.placements(book.id)]
+        unshelved = f"{names.name('cart')} (not shelved)"
         facts = QLabel(
             f"{book.page_count} pages · {_size_text(book.file_size)} · "
             f"added {book.added_at[:10]}<br>"
             f"{searchable_text(book)}<br>"
-            f"Shelved in: {'; '.join(shelved) if shelved else 'Returns Cart (not shelved)'}<br>"
+            f"Shelved in: {'; '.join(shelved) if shelved else unshelved}<br>"
             f"File: {library.book_file(book)}"
         )
         facts.setObjectName("subheading")

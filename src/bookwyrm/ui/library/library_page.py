@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 
 from bookwyrm.db.repo import CHILD_KIND, KIND_LABEL, Library, LibraryError
 from bookwyrm.library.importer import Importer, safe_filename
-from bookwyrm.ui import prefs, system
+from bookwyrm.ui import names, prefs, system
 from bookwyrm.ui.extras.boards import CommonplaceBook, StudyTablePage
 from bookwyrm.ui.extras.card_catalogue import CardCatalogue
 from bookwyrm.ui.extras.search_scope import Scope, scope_of
@@ -42,12 +42,13 @@ from bookwyrm.ui.library.bookcase_view import (
 from bookwyrm.ui.library.tome_list import TomeList
 from bookwyrm.ui.theme import icons, palette
 
+# subtitle, and what to say when it is empty. The titles come from ui/names.py.
 VIRTUAL_TITLES = {
-    "desk": ("Reading Desk", "Tomes you have opened recently",
+    "desk": ("Tomes you have opened recently",
              "Nothing has been read yet. Open a tome and it will wait for you here."),
-    "cart": ("Returns Cart", "Imported tomes waiting to be shelved",
-             "The cart is empty: every tome has a home."),
-    "stacks": ("The Stacks", "Every tome in the library",
+    "cart": ("Imported tomes waiting to be shelved",
+             "Nothing is waiting here: every tome has a home."),
+    "stacks": ("Every tome in the library",
                "The library holds no tomes yet. Add some to begin."),
 }
 
@@ -382,14 +383,14 @@ class LibraryPage(QWidget):
         self._refresh_labels()
         if self._key == ("virtual", "catalogue"):
             self.stack.setCurrentWidget(self.catalogue)
-            self.heading.setText("Card Catalogue")
+            self.heading.setText(names.name("catalogue"))
             self.subheading.setText("Search the text of your tomes")
             self.catalogue.refresh()  # names and counts may have changed since it was last shown
             return
         if self._key == ("virtual", "commonplace"):
             self.stack.setCurrentWidget(self.commonplace)
             count = len(self.library.excerpts())
-            self.heading.setText("Commonplace Book")
+            self.heading.setText(names.name("commonplace"))
             self.subheading.setText(
                 f"Excerpts clipped from your tomes · {count} kept" if count
                 else "Excerpts clipped from your tomes")
@@ -410,7 +411,7 @@ class LibraryPage(QWidget):
         if place is None:
             name = self._key[1] if self._key[0] == "virtual" else "stacks"
             self._key = ("virtual", name)
-            title, subtitle, hint = VIRTUAL_TITLES[name]
+            title, (subtitle, hint) = names.name(name), VIRTUAL_TITLES[name]
             books = {"desk": library.recent_books, "cart": library.unshelved_books,
                      "stacks": library.all_books}[name]()
             sections = [Section(None, "", [Group(None, None, books)], hint)] if books else []
@@ -500,7 +501,7 @@ class LibraryPage(QWidget):
         fate = ""
         if count:
             fate = (f"\n\nIts {count} tome{'s' if count != 1 else ''} stay in the library; any "
-                    "that are not shelved elsewhere go to the Returns Cart.")
+                    f"that are not shelved elsewhere go to {names.the('cart')}.")
         if dialogs.confirm(self, f"Remove {KIND_LABEL[place.kind]}",
                            f"Remove the {place.kind} “{place.name}”{inside}?{fate}",
                            f"Remove {KIND_LABEL[place.kind]}"):

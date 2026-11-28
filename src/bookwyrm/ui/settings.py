@@ -24,7 +24,7 @@ from PySide6.QtWidgets import (
 from bookwyrm import __version__, paths
 from bookwyrm.db.repo import Library
 from bookwyrm.library import relocate
-from bookwyrm.ui import prefs, system
+from bookwyrm.ui import names, prefs, system
 from bookwyrm.ui.library import dialogs
 from bookwyrm.ui.library.bookcase_view import MAX_COVER_H, MIN_COVER_H
 
@@ -44,6 +44,7 @@ class SettingsDialog(QDialog):
     coverHeightChanged = Signal(int)
     updateCheckRequested = Signal()  # the Check for Updates button was pressed
     tabletopChanged = Signal()  # the tabletop pack was switched on or off
+    namesChanged = Signal()  # plain names for the sidebar were switched on or off
     readingChanged = Signal()  # reading light, side panel or spread preference changed
 
     def __init__(self, library: Library, parent=None):
@@ -115,6 +116,14 @@ class SettingsDialog(QDialog):
         shelves = QFormLayout()
         shelves.addRow("Cover size on the shelves", self.cover)
 
+        # ---- what the library's corners are called ----
+        self.plain_names = QCheckBox(
+            "Plain names in the sidebar: " + ", ".join(names.PLAIN.values()))
+        self.plain_names.setToolTip(
+            "Instead of the library's own names: " + ", ".join(names.LIBRARY.values()))
+        self.plain_names.setChecked(prefs.get("sidebar/plain_names"))
+        self.plain_names.toggled.connect(self._names_toggled)
+
         # ---- the tabletop pack ----
         self.tabletop = QCheckBox("Tools for role-playing games: a dice tray, and dice in a "
                                   "tome's text that roll when clicked")
@@ -156,6 +165,8 @@ class SettingsDialog(QDialog):
         layout.addWidget(self.spread)
         layout.addWidget(_section("SHELVES"))
         layout.addLayout(shelves)
+        layout.addWidget(_section("NAMES"))
+        layout.addWidget(self.plain_names)
         layout.addWidget(_section("TABLETOP"))
         layout.addWidget(self.tabletop)
         layout.addWidget(_section("UPDATES"))
@@ -163,6 +174,10 @@ class SettingsDialog(QDialog):
         layout.addLayout(update_buttons)
         layout.addSpacing(8)
         layout.addWidget(buttons)
+
+    def _names_toggled(self, on: bool) -> None:
+        prefs.put("sidebar/plain_names", on)
+        self.namesChanged.emit()
 
     def _tabletop_toggled(self, on: bool) -> None:
         prefs.put("tabletop/enabled", on)

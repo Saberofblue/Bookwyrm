@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from bookwyrm.db.repo import Library
 from bookwyrm.pdf.session_client import DocumentSession
+from bookwyrm.ui import names
 from bookwyrm.ui.library import dialogs
 from bookwyrm.ui.theme import palette
 
@@ -298,12 +299,13 @@ class CommonplaceBook(_CardPage):
     """Every excerpt you have clipped, newest first, each linked back to its page."""
 
     def __init__(self, library: Library, parent=None):
-        super().__init__(library, "The Commonplace Book is blank.\n\nOpen a tome, choose the "
-                         "excerpt tool (the scissors) and drag a box around a stat block, map or "
-                         "passage to keep it here.", parent)
+        super().__init__(library, "", parent)
         self.reload()
 
     def reload(self) -> None:
+        self.hint.setText(  # said afresh: what this place is called can be changed in Settings
+            f"{names.The('commonplace')} is blank.\n\nOpen a tome, choose the excerpt tool "
+            "(the scissors) and drag a box around a stat block, map or passage to keep it here.")
         self.cards.clear()
         excerpts = self.library.excerpts()
         for excerpt in excerpts:
@@ -340,6 +342,7 @@ class CommonplaceBook(_CardPage):
 
     def _delete(self, excerpt) -> None:
         if dialogs.confirm(self, "Delete Excerpt",
-                           "Delete this excerpt from the Commonplace Book?\n\nThe tome it came "
+                           f"Delete this excerpt from {names.the('commonplace')}?"
+                           "\n\nThe tome it came "
                            "from is not affected.", "Delete"):
             self.library.delete_excerpt(excerpt.id)

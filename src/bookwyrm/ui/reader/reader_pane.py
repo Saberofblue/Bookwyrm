@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 from bookwyrm import tabletop
 from bookwyrm.db.repo import LibraryError
 from bookwyrm.tabletop import dice
-from bookwyrm.ui import prefs
+from bookwyrm.ui import names, prefs
 from bookwyrm.ui.editor.scriptorium import Scriptorium
 from bookwyrm.ui.extras.boards import image_bytes, section_title, thumbnail_bytes
 from bookwyrm.ui.keys import hint, menu_text
@@ -416,7 +416,8 @@ class ReaderPane(QWidget):
         menu.addAction("Copy Image", lambda: self._clip("copy", page, rect))
         menu.addAction("Save as PNG…", lambda: self._clip("save", page, rect))
         if self.library is not None:
-            menu.addAction("Add to Commonplace Book", lambda: self._clip("keep", page, rect))
+            menu.addAction(f"Add to {names.name('commonplace')}",
+                           lambda: self._clip("keep", page, rect))
             pins = menu.addMenu("Pin to Study Table")
             self._tables_menu(pins, lambda table_id: self._clip("pin", page, rect,
                                                                 table=table_id))
@@ -461,7 +462,7 @@ class ReaderPane(QWidget):
                 self.notice.emit(f"Excerpt saved to {path}.")
         elif action == "keep" and self.library is not None:
             self.library.add_excerpt(image_bytes(image), self.book_id, page, box, label)
-            self.notice.emit("Excerpt added to the Commonplace Book.")
+            self.notice.emit(f"Excerpt added to {names.the('commonplace')}.")
         elif action == "pin" and self.library is not None:
             table = self.library.table(extra["table"])
             if table is not None:
