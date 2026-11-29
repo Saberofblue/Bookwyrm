@@ -118,12 +118,18 @@ accepts those (type `86` for the page printed 86; `#93` for the 93rd sheet of th
 Bookwyrm has a pack of tools for role-playing games, switched on or off in Settings
 (off, it is a plain library for any PDFs). So far it holds the **dice tray**:
 
-- The round button in the window's corner (⌘R) opens it: dice to click, a box for
-  anything else (`2d6+3`, `4d6kh3` to keep the highest three, `d%`), and a log of rolls.
+- The round button in the window's corner (⌘R) opens it. Click dice to gather them in
+  the box (`d6` twice makes `2d6`) or type anything else (`2d6+3`, `4d6kh3` to keep the
+  highest three, `d%`), then press **Roll** or Return: nothing is rolled before that.
+  Every roll is kept in a log; double-click one to put it back in the box.
+- **Adv.** and **Dis.**, beside the Roll button, switch advantage and disadvantage on
+  for d20 rolls. Each stays on until it is clicked again, and the corner button wears a
+  green or red ring meanwhile.
 - **Dice written in a tome roll when clicked.** `3d10 + 8` and `+13 to hit` are outlined
-  on the page; a card in the corner shows the dice that came up and the total.
-- Hold **Shift** to roll a d20 with advantage, or other dice as a critical hit (twice
-  the dice); hold **Alt** (⌥) for disadvantage.
+  on the page; a card in the corner shows the dice that came up and the total. They are
+  rolled the way the Adv. and Dis. switches say. For one roll, hold **Shift** while
+  clicking for advantage (or, on other dice, a critical hit: twice the dice) and
+  **Alt** (⌥) for disadvantage.
 
 ## The Scriptorium (editing)
 

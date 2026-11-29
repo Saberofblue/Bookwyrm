@@ -2,10 +2,12 @@
 clicking them in the reader, and the dice tray."""
 
 import random
+import re
 
 import pymupdf
 import pytest
 from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QColor
 
 from bookwyrm import tabletop
 from bookwyrm.db.repo import Library
@@ -14,9 +16,11 @@ from bookwyrm.tabletop import dice
 from bookwyrm.ui import prefs
 from bookwyrm.ui.reader.reader_pane import ReaderPane
 from bookwyrm.ui.tabletop.dice_tray import DiceTray, heading, mode_for
+from bookwyrm.ui.theme import palette, theme
 
 Shift, Alt, Plain = (Qt.KeyboardModifier.ShiftModifier, Qt.KeyboardModifier.AltModifier,
                      Qt.KeyboardModifier.NoModifier)
+Left = Qt.MouseButton.LeftButton
 
 
 # -- reading and rolling -----------------------------------------------------------------------
@@ -38,6 +42,26 @@ def test_what_is_not_dice_is_refused_with_a_reason(typed):
     with pytest.raises(dice.DiceError) as refused:
         dice.parse(typed)
     assert str(refused.value)
+
+
+@pytest.mark.parametrize("had, sides, has", [
+    ("", 6, "1d6"), ("  ", 100, "1d100"), ("1d6", 6, "2d6"), ("d20 + 5", 20, "2d20+5"),
+    ("2d6+3", 8, "2d6+1d8+3"), ("2+1d4", 6, "2+1d4+1d6"), ("2d6+", 4, "2d6+1d4"),
+    ("1d8 −", 6, "1d8 −1d6"), ("5", 6, "5+1d6"), ("4d6kh3", 6, "4d6kh3+1d6"),
+    ("1d20-1d4", 4, "1d20-1d4+1d4"), ("200d6", 6, "200d6"), ("hello", 6, "hello+1d6"),
+])
+def test_a_die_is_added_to_what_is_already_written(had, sides, has):
+    assert dice.add_die(had, sides) == has
+
+
+def test_dice_gathered_one_at_a_time_can_always_be_rolled():
+    written = ""
+    for sides in (20, 4, 6, 8, 10, 12, 100, 6, 6, 20):
+        written = dice.add_die(written, sides)
+    assert written == "2d20+1d4+3d6+1d8+1d10+1d12+1d100"
+    assert dice.parse(written).text == written
+    full = "+".join(f"1d{sides}" for sides in range(2, 2 + dice.MAX_TERMS))
+    assert dice.add_die(full, 100) == full  # no room for another kind of die
 
 
 def test_rolls_add_up_and_stay_within_the_dice():
@@ -184,7 +208,10 @@ def test_a_roll_is_shown_on_a_card_and_kept_in_the_log(tray, qtbot):
     tray.roll("2d6+3")
     assert tray.panel.log.count() == 2 and not tray.toast.isVisible()
     assert tray.panel.log.item(0).data(Qt.ItemDataRole.UserRole).expression == "2d6+3"
-    tray.panel.log.itemDoubleClicked.emit(tray.panel.log.item(1))  # roll the first one again
+    # double-clicking a logged roll puts it back in the box; it is Return that rolls it
+    tray.panel.log.itemDoubleClicked.emit(tray.panel.log.item(1))
+    assert tray.panel.field.text() == "1d20+7" and tray.panel.log.count() == 2
+    qtbot.keyClick(tray.panel.field, Qt.Key.Key_Return)
     assert tray.panel.log.count() == 3
     assert tray.panel.log.item(0).data(Qt.ItemDataRole.UserRole).expression == "1d20+7"
 
@@ -192,7 +219,7 @@ def test_a_roll_is_shown_on_a_card_and_kept_in_the_log(tray, qtbot):
     assert "not dice" in tray.panel.problem.text() and not tray.panel.problem.isHidden()
     assert tray.panel.log.count() == 3
     tray.panel.field.setText("d8")
-    tray.panel.field.returnPressed.emit()
+    qtbot.keyClick(tray.panel.field, Qt.Key.Key_Enter)  # the number pad's key
     assert tray.panel.log.count() == 4 and tray.panel.problem.isHidden()
     tray.panel.clear.click()
     assert tray.panel.log.count() == 0 and tray.panel.card.roll is None
@@ -200,15 +227,106 @@ def test_a_roll_is_shown_on_a_card_and_kept_in_the_log(tray, qtbot):
     assert not tray.panel.isVisible()
 
 
-def test_tray_buttons_roll_and_shift_gives_advantage(tray, qtbot):
+def test_dice_buttons_gather_dice_and_only_roll_or_return_rolls_them(tray, qtbot):
     tray.button.click()
-    qtbot.mouseClick(tray.panel.quick[6], Qt.MouseButton.LeftButton)
-    assert tray.panel.card.roll.expression == "1d6" and 1 <= tray.panel.card.roll.total <= 6
-    qtbot.mouseClick(tray.panel.quick[20], Qt.MouseButton.LeftButton, Shift)
-    assert tray.panel.card.roll.mode == dice.ADVANTAGE
-    assert len(tray.panel.card.roll.parts[0].dice) == 2
-    tray.panel.grab()  # the card and log can be drawn
-    assert tray.panel.log.count() == 2
+    panel = tray.panel
+    assert not panel.roll_button.isEnabled()  # nothing in the box yet
+    qtbot.keyClick(panel.field, Qt.Key.Key_Return)
+    for sides in (6, 6, 8):
+        qtbot.mouseClick(panel.quick[sides], Left)
+    assert panel.field.text() == "2d6+1d8" and panel.roll_button.isEnabled()
+    assert panel.log.count() == 0 and panel.card.roll is None  # gathered, not rolled
+    qtbot.mouseClick(panel.quick[20], Left, Shift)  # no key makes a dice button roll
+    assert panel.field.text() == "2d6+1d8+1d20" and panel.log.count() == 0
+
+    qtbot.mouseClick(panel.roll_button, Left)
+    made = panel.card.roll
+    assert made.expression == "2d6+1d8+1d20" and made.mode == "" and 4 <= made.total <= 40
+    assert panel.log.count() == 1 and panel.field.text() == "2d6+1d8+1d20"
+    qtbot.keyClick(panel.field, Qt.Key.Key_Return)  # Return rolls the same again
+    assert panel.log.count() == 2 and panel.card.roll is not made
+    qtbot.mouseClick(panel.quick[20], Left)  # dice already rolled make way for new ones
+    assert panel.field.text() == "1d20" and panel.log.count() == 2
+    qtbot.keyClicks(panel.field, "+5")
+    qtbot.mouseClick(panel.quick[4], Left)  # typed in by hand: the buttons add to it
+    assert panel.field.text() == "1d20+1d4+5"
+    qtbot.keyClick(panel.log, Qt.Key.Key_Return)  # Return rolls from anywhere in the tray
+    assert panel.log.count() == 3 and panel.card.roll.expression == "1d20+1d4+5"
+    qtbot.keyClicks(panel.field, "d4")  # typing replaces dice already rolled
+    assert panel.field.text() == "d4"
+    qtbot.mouseClick(panel.quick[4], Left)
+    assert panel.field.text() == "2d4"
+
+    panel.field.setText("2 swords")
+    qtbot.mouseClick(panel.roll_button, Left)
+    assert "not dice" in panel.problem.text() and panel.log.count() == 3
+    qtbot.mouseClick(panel.quick[6], Left)  # not rolled, so it is added to
+    assert panel.field.text() == "2 swords+1d6" and panel.problem.isHidden()
+    panel.field.clear()
+    assert not panel.roll_button.isEnabled()
+    panel.grab()  # the card, switches and log can be drawn
+
+
+def test_adv_and_dis_are_switches_in_green_and_red(tray, qtbot):
+    tray.button.click()
+    panel = tray.panel
+    assert (panel.advantage.text(), panel.disadvantage.text()) == ("Adv.", "Dis.")
+    assert panel.mode() == "" and not tray.button.property("leaning")
+    with qtbot.waitSignal(panel.modeChanged) as told:
+        qtbot.mouseClick(panel.advantage, Left)
+    assert told.args == [dice.ADVANTAGE] and panel.mode() == dice.ADVANTAGE
+    assert tray.button.property("leaning") == dice.ADVANTAGE
+    assert "advantage" in tray.button.toolTip()
+    assert panel.log.count() == 0  # switching it on rolls nothing
+
+    qtbot.mouseClick(panel.quick[20], Left)
+    qtbot.mouseClick(panel.roll_button, Left)
+    made = panel.card.roll
+    assert made.mode == dice.ADVANTAGE and made.total == max(made.parts[0].dice)
+    assert len(made.parts[0].dice) == 2 and "advantage" in panel.log.item(0).text()
+    qtbot.keyClick(panel.field, Qt.Key.Key_Return)
+    assert panel.card.roll.mode == dice.ADVANTAGE  # it stays on until switched off
+
+    qtbot.mouseClick(panel.disadvantage, Left)  # one or the other, never both
+    assert not panel.advantage.isChecked() and panel.mode() == dice.DISADVANTAGE
+    assert tray.button.property("leaning") == dice.DISADVANTAGE
+    qtbot.keyClick(panel.field, Qt.Key.Key_Return)
+    made = panel.card.roll
+    assert made.mode == dice.DISADVANTAGE and made.total == min(made.parts[0].dice)
+    panel.field.setText("2d6+3")
+    qtbot.keyClick(panel.field, Qt.Key.Key_Return)
+    assert panel.card.roll.mode == ""  # only a d20 is rolled twice
+
+    qtbot.mouseClick(panel.disadvantage, Left)  # off again
+    assert panel.mode() == "" and not tray.button.property("leaning")
+    assert "advantage" not in tray.button.toolTip()
+    panel.field.setText("d20")
+    qtbot.keyClick(panel.field, Qt.Key.Key_Return)
+    assert panel.card.roll.mode == "" and len(panel.card.roll.parts[0].dice) == 1
+
+    sheet = theme.stylesheet()
+    green = QColor(re.search(r"QPushButton#diceAdvantage \{\s*color: (#\w+)", sheet).group(1))
+    red = QColor(re.search(r"QPushButton#diceDisadvantage \{\s*color: (#\w+)", sheet).group(1))
+    assert (green.name(), red.name()) == (palette.GREEN_400, palette.RED_400)
+    assert green.green() > max(green.red(), green.blue()) + 40
+    assert red.red() > max(red.green(), red.blue()) + 100
+
+
+def test_dice_clicked_in_a_tome_roll_at_once_the_way_the_switches_say(tray, qtbot):
+    attack = dice.Rollable((0, 0, 1, 1), "1d20+5", "attack")
+    damage = dice.Rollable((0, 0, 1, 1), "2d6+3", "dice")
+    tray.roll_rollable(attack, Plain, "Bestiary, p. 1")  # the tray is shut; it rolls anyway
+    assert tray.card.roll.mode == "" and tray.panel.log.count() == 1
+    tray.panel.disadvantage.setChecked(True)
+    tray.roll_rollable(attack, Plain)
+    assert tray.card.roll.mode == dice.DISADVANTAGE and tray.card.roll.label == "Attack: to hit"
+    tray.roll_rollable(attack, Shift)  # a key held says otherwise, for that roll
+    assert tray.card.roll.mode == dice.ADVANTAGE
+    tray.roll_rollable(damage, Plain)
+    assert tray.card.roll.mode == ""
+    tray.roll_rollable(damage, Shift)
+    assert tray.card.roll.mode == dice.CRITICAL
+    assert tray.panel.field.text() == "" and tray.panel.log.count() == 5  # the box is left alone
 
 
 def test_the_tray_keeps_to_the_corner_and_goes_when_switched_off(tray, qtbot):

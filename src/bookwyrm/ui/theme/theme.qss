@@ -334,6 +334,39 @@ QFrame#dicePanel QToolButton:hover {
     background: @stone_600;
     border-color: @frost_500;
 }
+QPushButton#diceAdvantage, QPushButton#diceDisadvantage {
+    font-weight: bold;
+    padding: 6px 10px;
+}
+QPushButton#diceAdvantage {
+    color: @green_400;
+}
+QPushButton#diceDisadvantage {
+    color: @red_400;
+}
+QPushButton#diceAdvantage:hover {
+    border-color: @green_400;
+}
+QPushButton#diceDisadvantage:hover {
+    border-color: @red_400;
+}
+QPushButton#diceAdvantage:checked {
+    background: @green_900;
+    border: 2px solid @green_400;
+    padding: 5px 9px;
+}
+QPushButton#diceDisadvantage:checked {
+    background: @red_900;
+    border: 2px solid @red_400;
+    padding: 5px 9px;
+}
+/* the corner button wears the colour while Adv. or Dis. is switched on */
+QToolButton#diceButton[leaning="advantage"] {
+    border: 3px solid @green_400;
+}
+QToolButton#diceButton[leaning="disadvantage"] {
+    border: 3px solid @red_400;
+}
 QListWidget#diceLog {
     background: @stone_900;
 }

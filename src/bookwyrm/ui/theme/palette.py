@@ -32,5 +32,10 @@ WALNUT_500 = "#5b3d28"
 
 DANGER = "#d9736a"
 
+GREEN_400 = "#6fd08c"  # advantage, on the dice tray
+GREEN_900 = "#1b3a28"
+RED_400 = "#f0655a"  # disadvantage
+RED_900 = "#4a1f1c"
+
 TOKENS = {name.lower(): value for name, value in globals().items()
           if name.isupper() and isinstance(value, str) and value.startswith("#")}

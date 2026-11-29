@@ -1,9 +1,11 @@
 """The dice tray: a round button in the corner of the window, the panel it opens, and the
 card that shows a roll.
 
-Rolls come from three places: the panel's dice buttons, an expression typed into it, and
-dice clicked in the text of a tome (see ReaderPane.rollRequested). They all end in
-DiceTray.roll(), which keeps the log and shows the card.
+Rolls come from two places: the panel's box of dice (gathered with its dice buttons or
+typed, and rolled only by its Roll button or Return), and dice clicked in the text of a
+tome (see ReaderPane.rollRequested). They all end in DiceTray.roll(), which keeps the log
+and shows the card. The panel's Adv. and Dis. switches say how d20s are rolled, from
+either place.
 """
 
 from __future__ import annotations
@@ -38,8 +40,8 @@ Shift, Alt = Qt.KeyboardModifier.ShiftModifier, Qt.KeyboardModifier.AltModifier
 
 
 def mode_for(expression: str, modifiers) -> str:
-    """What holding a key while rolling means: Shift is advantage on a d20 roll and a
-    critical hit on anything else; Alt is disadvantage."""
+    """What holding a key while clicking dice in a tome means: Shift is advantage on a
+    d20 roll and a critical hit on anything else; Alt is disadvantage."""
     try:
         d20 = dice.parse(expression).d20() is not None
     except dice.DiceError:
@@ -163,9 +165,15 @@ class RollCard(QWidget):
 
 
 class DicePanel(QFrame):
-    """The tray itself: the last roll, dice to click, a box to type in, and the log."""
+    """The tray itself: the last roll, dice to gather, a box to type in, the Adv. and Dis.
+    switches beside the Roll button, and the log.
 
-    rollRequested = Signal(str, object)  # an expression, the keys held
+    Nothing here rolls by being clicked except Roll (Return does the same): the dice
+    buttons only add dice to the box, and a logged roll is put back in the box.
+    """
+
+    rollRequested = Signal(str)  # what is in the box, when Roll or Return is pressed
+    modeChanged = Signal(str)  # dice.ADVANTAGE, dice.DISADVANTAGE or "" (neither)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -178,32 +186,54 @@ class DicePanel(QFrame):
         for sides in QUICK:
             button = QToolButton(self)
             button.setText(f"d{sides}")
-            button.setToolTip(f"Roll 1d{sides}" + ("\nShift-click for advantage, Alt-click "
-                                                   "for disadvantage" if sides == 20 else ""))
+            button.setToolTip(f"Add a d{sides} to the roll")
             button.setProperty("sides", sides)
-            button.installEventFilter(self)  # to see which keys are held as it is clicked
+            button.clicked.connect(self._die_clicked)
             quick.addWidget(button)
             self.quick[sides] = button
         self.field = QLineEdit(self)
         self.field.setPlaceholderText("2d6+3, 4d6kh3, d20+5…")
-        self.field.setToolTip("Type dice to roll and press Return. kh3 keeps the highest "
-                              "three dice, kl1 the lowest one.")
-        self.field.returnPressed.connect(self._typed)
+        self.field.setToolTip("The dice to roll: click the dice above or type them, then "
+                              "press Return or Roll.\nkh3 keeps the highest three dice, kl1 "
+                              "the lowest one.")
+        self.field.setClearButtonEnabled(True)
+        self.field.textEdited.connect(self._edited)
+        self.field.textChanged.connect(self._text_changed)
         self.field.installEventFilter(self)
+        self.advantage = self._switch(
+            "Adv.", "diceAdvantage",
+            "Advantage: roll the d20 twice and keep the higher.\nStays on until you click "
+            "it again, for dice clicked in a tome as well.")
+        self.disadvantage = self._switch(
+            "Dis.", "diceDisadvantage",
+            "Disadvantage: roll the d20 twice and keep the lower.\nStays on until you click "
+            "it again, for dice clicked in a tome as well.")
+        self.roll_button = QPushButton("Roll", self)
+        self.roll_button.setObjectName("primary")
+        self.roll_button.setToolTip("Roll the dice in the box (Return)")
+        self.roll_button.setAutoDefault(False)
+        self.roll_button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.roll_button.setEnabled(False)
+        self.roll_button.clicked.connect(self.roll_now)
+        rolling = QHBoxLayout()
+        rolling.setSpacing(6)
+        rolling.addWidget(self.advantage)
+        rolling.addWidget(self.disadvantage)
+        rolling.addWidget(self.roll_button, 1)
         self.problem = QLabel("", self)
         self.problem.setObjectName("catalogueNote")
         self.problem.setWordWrap(True)
         self.problem.hide()
         self.log = QListWidget(self)
         self.log.setObjectName("diceLog")
-        self.log.setToolTip("Double-click a roll to make it again")
-        self.log.itemDoubleClicked.connect(
-            lambda item: self.rollRequested.emit(item.data(ROLE).expression,
-                                                 Qt.KeyboardModifier.NoModifier))
+        self.log.setToolTip("Double-click a roll to put it back in the box")
+        self.log.itemDoubleClicked.connect(self._recall)
         self.clear = QPushButton("Clear", self)
+        self.clear.setToolTip("Empty the log")
         self.clear.setAutoDefault(False)
+        self.clear.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.clear.clicked.connect(self.clear_log)
-        keys = QLabel("Shift: advantage, or a critical hit · Alt: disadvantage", self)
+        keys = QLabel("Click dice to add them, then Roll or press Return.", self)
         keys.setObjectName("subheading")
         keys.setWordWrap(True)
         foot = QHBoxLayout()
@@ -215,25 +245,93 @@ class DicePanel(QFrame):
         layout.addWidget(self.card)
         layout.addLayout(quick)
         layout.addWidget(self.field)
+        layout.addLayout(rolling)
         layout.addWidget(self.problem)
         layout.addWidget(self.log, 1)
         layout.addLayout(foot)
-        self.setFixedSize(360, 470)
-        self._held = Qt.KeyboardModifier.NoModifier
+        self.setFixedSize(360, 510)
+        self._mode = ""
+        self._spent = False  # the box holds dice already rolled: the next die starts afresh
 
-    def eventFilter(self, watched, event) -> bool:
-        if event.type() == QEvent.Type.MouseButtonRelease and watched in self.quick.values():
-            if event.button() == Qt.MouseButton.LeftButton and watched.rect().contains(
-                    event.position().toPoint()):
-                self.rollRequested.emit(f"1d{watched.property('sides')}", event.modifiers())
-        elif event.type() == QEvent.Type.KeyPress and watched is self.field:
-            self._held = event.modifiers()
-        return super().eventFilter(watched, event)
+    def _switch(self, text: str, name: str, tip: str) -> QPushButton:
+        button = QPushButton(text, self)
+        button.setObjectName(name)
+        button.setCheckable(True)
+        button.setAutoDefault(False)
+        button.setFocusPolicy(Qt.FocusPolicy.TabFocus)  # a click leaves the typing where it is
+        button.setToolTip(tip)
+        button.toggled.connect(self._switched)
+        return button
 
-    def _typed(self) -> None:
+    # -- advantage and disadvantage ----------------------------------------------------------
+
+    def mode(self) -> str:
+        """How d20 rolls are to be made just now: with advantage, disadvantage, or ""."""
+        if self.advantage.isChecked():
+            return dice.ADVANTAGE
+        return dice.DISADVANTAGE if self.disadvantage.isChecked() else ""
+
+    def _switched(self, on: bool) -> None:
+        other = self.disadvantage if self.sender() is self.advantage else self.advantage
+        if on:
+            other.setChecked(False)  # one or the other, never both
+        mode = self.mode()
+        if mode != self._mode:
+            self._mode = mode
+            self.modeChanged.emit(mode)
+        self.field.setFocus()
+
+    # -- gathering dice and rolling them --------------------------------------------------------
+
+    def _die_clicked(self) -> None:
+        self.add_die(self.sender().property("sides"))
+
+    def add_die(self, sides: int) -> None:
+        """Put one more die in the box. Dice that were just rolled make way for it."""
+        self.field.setText(dice.add_die("" if self._spent else self.field.text(), sides))
+        self._spent = False
+        self.complain("")
+        self.field.setFocus()
+
+    def _edited(self, _text: str) -> None:
+        self._spent = False  # typed in by hand: the dice buttons add to it
+
+    def _text_changed(self, text: str) -> None:
+        self.roll_button.setEnabled(bool(text.strip()))
+
+    def roll_now(self) -> None:
+        """Ask for what is in the box to be rolled: the Roll button, or Return."""
         text = self.field.text().strip()
         if text:
-            self.rollRequested.emit(text, self._held)
+            self.rollRequested.emit(text)
+        self.field.setFocus()
+
+    def spent(self) -> None:
+        """The box's dice were rolled: Return rolls the same again, and typing or a dice
+        button replaces them."""
+        self._spent = True
+        self.field.selectAll()
+
+    def _recall(self, item) -> None:
+        """Put a logged roll back in the box, to be changed or rolled again."""
+        self.field.setText(item.data(ROLE).expression)
+        self._spent = False
+        self.complain("")
+        self.field.setFocus()
+
+    def eventFilter(self, watched, event) -> bool:
+        if (watched is self.field and event.type() == QEvent.Type.KeyPress
+                and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)):
+            self.roll_now()
+            return True
+        return super().eventFilter(watched, event)
+
+    def keyPressEvent(self, event) -> None:
+        # Return anywhere else in the tray (the log, a button reached with Tab) rolls too.
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.roll_now()
+        else:
+            super().keyPressEvent(event)
 
     def complain(self, text: str) -> None:
         self.problem.setText(text)
@@ -280,6 +378,7 @@ class DiceTray(QObject):
         self.panel = DicePanel(window)
         self.panel.hide()
         self.panel.rollRequested.connect(self._asked)
+        self.panel.modeChanged.connect(self._mode_changed)
         self.toast = QFrame(window)
         self.toast.setObjectName("diceToast")
         self.toast.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
@@ -289,7 +388,7 @@ class DiceTray(QObject):
         inside.addWidget(self.card)
         self.toast.setFixedSize(360, 112)
         self.toast.hide()
-        self.card.clicked.connect(lambda: self.button.setChecked(True))
+        self.card.clicked.connect(self.open)
         self._fade = QTimer(self, singleShot=True, interval=CARD_SECONDS * 1000)
         self._fade.timeout.connect(self.toast.hide)
         self._on = True
@@ -314,6 +413,20 @@ class DiceTray(QObject):
     def toggle(self) -> None:
         if self._on:
             self.button.setChecked(not self.button.isChecked())
+
+    def open(self) -> None:
+        if self._on:
+            self.button.setChecked(True)
+
+    def _mode_changed(self, mode: str) -> None:
+        """Show on the corner button that Adv. or Dis. is switched on: it also applies to
+        dice clicked in a tome, when the tray itself may be shut."""
+        self.button.setProperty("leaning", mode)
+        style = self.button.style()
+        style.unpolish(self.button)
+        style.polish(self.button)
+        self.button.setToolTip(f"Dice tray ({hint('Ctrl+R')})"
+                               + (f"\nRolling d20s with {mode}" if mode else ""))
 
     def _toggled(self, open_: bool) -> None:
         self.panel.setVisible(open_)
@@ -348,8 +461,9 @@ class DiceTray(QObject):
 
     # -- rolling -------------------------------------------------------------------------------
 
-    def _asked(self, expression: str, modifiers) -> None:
-        self.roll(expression, mode=mode_for(expression, modifiers))
+    def _asked(self, expression: str) -> None:
+        if self.roll(expression, mode=self.panel.mode()) is not None:
+            self.panel.spent()
 
     def roll(self, expression: str, label: str = "", source: str = "",
              mode: str = "") -> dice.Roll | None:
@@ -373,7 +487,10 @@ class DiceTray(QObject):
         return made
 
     def roll_rollable(self, rollable: dice.Rollable, modifiers, source: str = "") -> None:
-        """Dice clicked in a tome's text."""
+        """Dice clicked in a tome's text. Choosing them there is the asking, so they roll
+        at once: the way the tray's Adv. or Dis. switch says, unless a key is held to say
+        otherwise."""
         label = rollable.label or ("Attack: to hit" if rollable.kind == "attack" else "")
-        self.roll(rollable.expression, label, source, mode_for(rollable.expression, modifiers))
+        mode = mode_for(rollable.expression, modifiers) or self.panel.mode()
+        self.roll(rollable.expression, label, source, mode)
 

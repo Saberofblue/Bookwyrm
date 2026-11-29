@@ -109,6 +109,33 @@ def parse(text: str) -> Expression:
     return Expression(tuple(terms))
 
 
+def add_die(text: str, sides: int) -> str:
+    """`text` with one more die of `sides` sides, for gathering dice a click at a time:
+    "" gives "1d6", "1d6" gives "2d6", and a d8 added to "2d6+3" gives "2d6+1d8+3".
+    Text that is not dice yet (half typed) simply has the die written after it."""
+    die = f"1d{sides}"
+    written = str(text).strip()
+    if not written:
+        return die
+    if written[-1] in "+" + _MINUS:
+        return written + die
+    try:
+        terms = list(parse(written).terms)
+    except DiceError:
+        return f"{written}+{die}"
+    for index, term in enumerate(terms):
+        if term.sides == sides and term.sign > 0 and not term.keep:
+            if term.count >= MAX_DICE:
+                return written
+            terms[index] = Term(1, term.count + 1, sides)
+            return Expression(tuple(terms)).text
+    if len(terms) >= MAX_TERMS:
+        return written
+    after = max(index for index, term in enumerate(terms) if term.sides) + 1
+    terms.insert(after, Term(1, 1, sides))  # dice before the plain numbers, as written
+    return Expression(tuple(terms)).text
+
+
 @dataclass(frozen=True)
 class Rolled:
     """How one term came out."""
