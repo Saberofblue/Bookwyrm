@@ -16,9 +16,10 @@ A library, reader and scriptorium for your PDFs, kept by a silver dragon.
   Desktop and Start-menu shortcuts. After that use the shortcut or `Start Bookwyrm.bat`.
 
 Your library lives in a folder called `Bookwyrm Library` in your home folder. Adding a
-PDF **copies** it there; the file you added is never changed. **Settings** (⌘, or the
-button under the bookcase list) lets you keep the library somewhere else: Bookwyrm can
-move everything there, or switch to a library that is already there.
+PDF **copies** it there; the file you added is never changed. **Settings** (the button
+under the bookcase list, or Ctrl+comma; ⌘-comma on a Mac) lets you keep the library
+somewhere else: Bookwyrm can move everything there, or switch to a library that is
+already there.
 
 **Updating.** Settings has a **Check for Updates** button (also under Help, or in the
 Bookwyrm menu on a Mac). Bookwyrm asks GitHub for its newest release only when you press
@@ -32,8 +33,9 @@ versions cannot open it afterwards. A copy of the catalogue as it was is kept in
 library folder as `bookwyrm-before-upgrade.db`; to go back to an older version, quit
 Bookwyrm and put that copy in place of `bookwyrm.db`.
 
-Shortcuts below are written for a Mac. On Windows use **Ctrl** for ⌘, **Shift** for ⇧
-and **Alt** for ⌥; the tooltips inside the app always show the right keys for your system.
+Keyboard shortcuts are given for Windows first, with the Mac keys after them. They are
+all in [one table under Reading](#reading), with a column for each system, and the
+tooltips inside the app always show the right keys for your system.
 
 ## The library
 
@@ -44,12 +46,13 @@ and **Alt** for ⌥; the tooltips inside the app always show the right keys for 
 | Returns Cart | Added tomes not yet shelved |
 | The Stacks | Every tome |
 | Reading Desk | Recently read tomes |
-| Card Catalogue | Search the text of your tomes at once (⇧⌘F) |
+| Card Catalogue | Search the text of your tomes at once (Ctrl+Shift+F; ⇧⌘F on a Mac) |
 | Commonplace Book | Excerpts you have clipped from pages |
 | Study Tables | Pages pinned together for a session |
 
-Add tomes with **Add Tomes…** (⌘O) or by dragging PDFs onto a shelf. Drag tomes
-between shelves; hold ⌥ (Ctrl on Windows) while dropping to shelve a tome in a second place.
+Add tomes with **Add Tomes…** (Ctrl+O; ⌘O on a Mac) or by dragging PDFs onto a shelf.
+Drag tomes between shelves; hold Ctrl (⌥ on a Mac) while dropping to shelve a tome in a
+second place.
 
 On the shelves:
 
@@ -74,10 +77,11 @@ In the Card Catalogue:
 - A choice of what to search in can be **saved under a name** ("My 5e core books") in
   the Search in picker, to use again there and in Quick Lookup.
 
-**Quick Lookup** (⌘K, from anywhere) is one box that finds a heading or a page: it
-lists the contents entries that match in your tomes, then the best page of each tome
-whose text matches. Return opens the chosen one; ⌘Return pins it to a Study Table
-instead, and the box stays open for the next. It can be kept to a saved choice of tomes.
+**Quick Lookup** (Ctrl+K, or ⌘K on a Mac, from anywhere) is one box that finds a heading
+or a page: it lists the contents entries that match in your tomes, then the best page of
+each tome whose text matches. Enter opens the chosen one; Ctrl+Enter (⌘Return on a Mac)
+pins it to a Study Table instead, and the box stays open for the next. It can be kept to
+a saved choice of tomes.
 
 **Names.** The sidebar's corners carry library names (Card Catalogue, Reading Desk,
 Returns Cart, The Stacks, Commonplace Book). Settings can switch them to plain ones
@@ -91,23 +95,30 @@ Returns Cart, The Stacks, Commonplace Book). Settings can switch them to plain o
 
 ## Reading
 
-| Action | Shortcut |
-|---|---|
-| Zoom in / out / actual size | ⌘+ / ⌘− / ⌘0 (also pinch, or ⌘-scroll) |
-| Fit width / fit page | ⌘1 / ⌘2 |
-| Two-page spread / full screen | ⌘3 / ⌃⌘F (F11 on Windows; Esc leaves) |
-| Back / Forward after a jump | ⌘[ / ⌘] (Alt+← / Alt+→ on Windows) |
-| Print | ⌘P |
-| Find in tome, next, previous | ⌘F, ⌘G, ⇧⌘G |
-| Tie or untie a Ribbon (bookmark) | ⌘D |
-| Side panel (Contents, Pages, Ribbons) | ⌥⌘S |
-| Reading mode: Daylight → Candlelight → Night | ⇧⌘L |
-| Excerpt tool (clip part of a page) | ⌘E |
-| Pin page to a Study Table | ⇧⌘P |
-| Move tome to the other side / open it alongside | ⌘\ / ⇧⌘\ |
-| Back to the Library | ⌘L |
-| Quick Lookup | ⌘K |
-| Dice tray | ⌘R |
+| Action | Windows | Mac |
+|---|---|---|
+| Zoom in / out / actual size | Ctrl+Plus / Ctrl+Minus / Ctrl+0 | ⌘+ / ⌘− / ⌘0 |
+| Zoom freely | Ctrl+scroll, or pinch | ⌘-scroll, or pinch |
+| Fit width / fit page | Ctrl+1 / Ctrl+2 | ⌘1 / ⌘2 |
+| Two-page spread | Ctrl+3 | ⌘3 |
+| Full screen (Esc leaves) | F11 | ⌃⌘F |
+| Back / Forward after a jump | Alt+← / Alt+→ | ⌘[ / ⌘] |
+| Print | Ctrl+P | ⌘P |
+| Find in tome / next / previous | Ctrl+F / F3 / Shift+F3 | ⌘F / ⌘G / ⇧⌘G |
+| Tie or untie a Ribbon (bookmark) | Ctrl+D | ⌘D |
+| Side panel (Contents, Pages, Ribbons) | Ctrl+Alt+S | ⌥⌘S |
+| Reading mode: Daylight → Candlelight → Night | Ctrl+Shift+L | ⇧⌘L |
+| Excerpt tool (clip part of a page) | Ctrl+E | ⌘E |
+| Pin page to a Study Table | Ctrl+Shift+P | ⇧⌘P |
+| Move tome to the other side / open it alongside | Ctrl+\ / Ctrl+Shift+\ | ⌘\ / ⇧⌘\ |
+| Back to the Library | Ctrl+L | ⌘L |
+| Quick Lookup | Ctrl+K | ⌘K |
+| Dice tray | Ctrl+R | ⌘R |
+| Card Catalogue (search every tome) | Ctrl+Shift+F | ⇧⌘F |
+| Add tomes | Ctrl+O | ⌘O |
+| Scriptorium (annotate and edit) | Ctrl+Shift+E | ⇧⌘E |
+| Undo / Redo / Save, in the Scriptorium | Ctrl+Z / Ctrl+Y / Ctrl+S | ⌘Z / ⇧⌘Z / ⌘S |
+| Settings | Ctrl+comma | ⌘-comma |
 
 Links inside a tome work: click a contents entry or a "see page 212" and use Back to
 return. Where a tome records the numbers printed on its pages, the page box shows and
@@ -118,9 +129,10 @@ accepts those (type `86` for the page printed 86; `#93` for the 93rd sheet of th
 Bookwyrm has a pack of tools for role-playing games, switched on or off in Settings
 (off, it is a plain library for any PDFs). So far it holds the **dice tray**:
 
-- The round button in the window's corner (⌘R) opens it. Click dice to gather them in
-  the box (`d6` twice makes `2d6`) or type anything else (`2d6+3`, `4d6kh3` to keep the
-  highest three, `d%`), then press **Roll** or Return: nothing is rolled before that.
+- The round button in the window's corner (Ctrl+R; ⌘R on a Mac) opens it. Click dice to
+  gather them in the box (`d6` twice makes `2d6`) or type anything else (`2d6+3`,
+  `4d6kh3` to keep the highest three, `d%`), then press **Roll** or Enter: nothing is
+  rolled before that.
   Every roll is kept in a log; double-click one to put it back in the box.
 - **Adv.** and **Dis.**, beside the Roll button, switch advantage and disadvantage on
   for d20 rolls. Each stays on until it is clicked again, and the corner button wears a
@@ -129,11 +141,12 @@ Bookwyrm has a pack of tools for role-playing games, switched on or off in Setti
   on the page; a card in the corner shows the dice that came up and the total. They are
   rolled the way the Adv. and Dis. switches say. For one roll, hold **Shift** while
   clicking for advantage (or, on other dice, a critical hit: twice the dice) and
-  **Alt** (⌥) for disadvantage.
+  **Alt** (⌥ on a Mac) for disadvantage.
 
 ## The Scriptorium (editing)
 
-Open it with the quill button or ⇧⌘E. It works on tomes in your library only.
+Open it with the quill button or Ctrl+Shift+E (⇧⌘E on a Mac). It works on tomes in your
+library only.
 
 - **Annotate:** highlight, underline, strike, sticky notes, text boxes, freehand,
   boxes, ovals, lines and arrows; the Pointer moves, edits and deletes them.
@@ -143,8 +156,8 @@ Open it with the quill button or ⇧⌘E. It works on tomes in your library only
   stretch), replace, delete or add pictures; erase a region.
 - **Pages…, Contents…, Properties…:** rearrange, rotate, delete, insert and extract
   pages; edit the table of contents; edit title, author and keywords.
-- **Undo / Redo** (⌘Z / ⇧⌘Z) work until you **Save** (⌘S). The first save keeps a
-  pristine copy; **Restore…** brings it back.
+- **Undo / Redo** (Ctrl+Z / Ctrl+Y; ⌘Z / ⇧⌘Z on a Mac) work until you **Save** (Ctrl+S;
+  ⌘S on a Mac). The first save keeps a pristine copy; **Restore…** brings it back.
 
 Good to know:
 
